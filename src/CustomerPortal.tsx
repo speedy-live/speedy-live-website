@@ -70,6 +70,20 @@ export default function CustomerPortal() {
     finally { setBusy(false); }
   }
 
+
+  async function resendVerification() {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      if (!email.trim() || !password) throw new Error("Enter your email and password to request another verification email.");
+      const result = await api("/auth/resend-verification", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      setMessage(result.message ?? "If your account needs verification, another email will be sent.");
+    } catch (err) { fail(err); }
+    finally { setBusy(false); }
+  }
+
   async function refreshMedia(accessToken = token) {
     const result = await api("/media", {}, accessToken);
     setAssets(result.items as Media[]);
@@ -168,9 +182,14 @@ export default function CustomerPortal() {
         {mode !== "verify" ? <>
           <label>Email address<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
           <label>Password<input type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={mode === "register" ? 12 : 1} value={password} onChange={e => setPassword(e.target.value)} required /></label>
-        </> : <label>Verification token<input value={verificationToken} onChange={e => setVerificationToken(e.target.value)} required /></label>}
+        </> : <>
+          <label>Email address<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} /></label>
+          <label>Password (for resend requests)<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
+          <label>Verification token<input value={verificationToken} onChange={e => setVerificationToken(e.target.value)} required /></label>
+        </>}
         <button className="portal-primary" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in" : mode === "register" ? "Create account" : "Verify email"}</button>
       </form>
+      {mode === "verify" && <button className="portal-resend" disabled={busy} onClick={resendVerification}>Resend verification email</button>}
       <div className="portal-auth-switch">{mode === "login" ? <><button onClick={() => { setMode("register"); setError(""); setMessage(""); }}>Create an account</button><button onClick={() => { setMode("verify"); setError(""); setMessage(""); }}>I need to verify my email</button></> : <button onClick={() => { setMode("login"); setError(""); setMessage(""); }}>Back to sign in</button>}</div>
       {!API_BASE && <div className="portal-config-warning">The staging API address has not been configured. Account actions will become available after the backend staging service is hosted and connected.</div>}
       <p className="portal-footnote">CUSTOMER INTERFACE · ADMIN ACCESS IS SEPARATE</p>
