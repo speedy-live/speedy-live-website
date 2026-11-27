@@ -1,0 +1,179 @@
+import { FormEvent, useEffect, useState } from "react";
+import "./customer-portal.css";
+
+type Account = { id: string; email: string; role: "customer"; is_verified: boolean };
+type Media = { id: string; original_filename: string; mime_type: string; byte_size: number; created_at: string; consent_active: boolean };
+type AuthMode = "login" | "register" | "verify";
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+
+async function api(path: string, init: RequestInit = {}, token?: string) {
+  if (!API_BASE) throw new Error("The staging API address has not been configured yet.");
+  const headers = new Headers(init.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.detail ?? body.message ?? `Request failed (${response.status})`);
+  return body;
+}
+
+export default function CustomerPortal() {
+  const [mode, setMode] = useState<AuthMode>("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [verificationToken, setVerificationToken] = useState("");
+  const [token, setToken] = useState("");
+  const [account, setAccount] = useState<Account | null>(null);
+  const [assets, setAssets] = useState<Media[]>([]);
+  const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
+  const [consent, setConsent] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  function fail(err: unknown) {
+    setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true); setError(""); setMessage("");
+    try {
+      if (mode === "register") {
+        const result = await api("/auth/register", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        setMessage(result.message ?? "Check your email for a verification link or code.");
+        setMode("verify");
+      } else if (mode === "verify") {
+        const result = await api("/auth/verify-email", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: verificationToken.trim() }),
+        });
+        setMessage(result.message ?? "Email verified. You can now sign in.");
+        setMode("login");
+      } else {
+        const result = await api("/auth/login", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        const accessToken = String(result.access_token ?? "");
+        const identity = await api("/auth/me", {}, accessToken);
+        setToken(accessToken);
+        setAccount(identity as Account);
+        setPassword("");
+        await refreshMedia(accessToken);
+      }
+    } catch (err) { fail(err); }
+    finally { setBusy(false); }
+  }
+
+  async function refreshMedia(accessToken = token) {
+    const result = await api("/media", {}, accessToken);
+    setAssets(result.items as Media[]);
+  }
+
+  useEffect(() => {
+    let active = true;
+    const created: string[] = [];
+    async function loadImages() {
+      if (!token || assets.length === 0) { setImageUrls({}); return; }
+      const entries = await Promise.all(assets.map(async asset => {
+        try {
+          const response = await fetch(`${API_BASE}/media/${asset.id}/content`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!response.ok) return [asset.id, ""] as const;
+          const url = URL.createObjectURL(await response.blob());
+          created.push(url);
+          return [asset.id, url] as const;
+        } catch { return [asset.id, ""] as const; }
+      }));
+      if (active) setImageUrls(Object.fromEntries(entries));
+      else created.forEach(URL.revokeObjectURL);
+    }
+    void loadImages();
+    return () => { active = false; created.forEach(URL.revokeObjectURL); };
+  }, [token, assets]);
+
+  async function uploadPhoto(event: FormEvent) {
+    event.preventDefault();
+    if (!file || !consent) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const data = new FormData();
+      data.append("file", file);
+      data.append("consent", "true");
+      await api("/media", { method: "POST", body: data }, token);
+      setFile(null); setConsent(false);
+      const input = document.getElementById("customer-photo-file") as HTMLInputElement | null;
+      if (input) input.value = "";
+      await refreshMedia();
+      setMessage("Your photo has been stored privately in the staging service.");
+    } catch (err) { fail(err); }
+    finally { setBusy(false); }
+  }
+
+  async function deletePhoto(id: string) {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await api(`/media/${id}`, { method: "DELETE" }, token);
+      await refreshMedia();
+      setMessage("Photo deleted and processing consent withdrawn.");
+    } catch (err) { fail(err); }
+    finally { setBusy(false); }
+  }
+
+  async function logout() {
+    try { await api("/auth/logout", { method: "POST" }, token); } catch { /* clear local session regardless */ }
+    setToken(""); setAccount(null); setAssets([]); setImageUrls({});
+    setPassword(""); setMessage("You have signed out.");
+  }
+
+  if (account) {
+    return <main className="customer-portal">
+      <div className="portal-header"><div className="portal-brand"><span>S</span><div>SPEEDY LIVE<small>CUSTOMER SPACE</small></div></div><button className="portal-outline" onClick={logout}>Sign out</button></div>
+      <section className="portal-hero"><p className="portal-eyebrow">YOUR PRIVATE WORKSPACE</p><h1>Welcome back.</h1><p>Signed in as {account.email}. Your photos are private to your account.</p><div className="portal-status">● Customer account verified</div></section>
+      {message && <div className="portal-message">{message}</div>}
+      {error && <div className="portal-error">{error}</div>}
+      <section className="portal-card">
+        <p className="portal-eyebrow">PHOTO STUDIO</p><h2>Your private photos</h2>
+        <p className="portal-muted">Upload a photo you own or have permission to use. It is not used to train AI models.</p>
+        <form className="portal-upload" onSubmit={uploadPhoto}>
+          <label className="portal-file-label" htmlFor="customer-photo-file">Choose a photo</label>
+          <input id="customer-photo-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setFile(e.target.files?.[0] ?? null)} />
+          {file && <span className="portal-muted">Selected: {file.name}</span>}
+          <label className="portal-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> I consent to storing this photo privately so I can request animation processing. I understand it will not be used for model training.</label>
+          <button className="portal-primary" disabled={busy || !file || !consent}>{busy ? "Please wait…" : "Upload photo securely"}</button>
+        </form>
+      </section>
+      <section className="portal-card"><div className="portal-section-title"><div><p className="portal-eyebrow">YOUR LIBRARY</p><h2>Saved photos</h2></div><span>{assets.length} photo(s)</span></div>
+        {assets.length === 0 ? <p className="portal-muted">No photos uploaded yet.</p> : <div className="portal-gallery">{assets.map(asset => <article className="portal-photo" key={asset.id}>{imageUrls[asset.id] ? <img src={imageUrls[asset.id]} alt="Your private upload" /> : <div className="portal-photo-placeholder">Private photo</div>}<div className="portal-photo-info"><strong>{asset.original_filename}</strong><span>{Math.ceil(asset.byte_size / 1024)} KB · {asset.consent_active ? "Consent active" : "Consent withdrawn"}</span><button className="portal-delete" disabled={busy} onClick={() => deletePhoto(asset.id)}>Delete photo</button></div></article>)}</div>}
+      </section>
+      <p className="portal-footnote">STAGING SERVICE · Photo animation, live calling and recording are not yet available.</p>
+    </main>;
+  }
+
+  return <main className="customer-auth-shell">
+    <section className="customer-auth-card">
+      <div className="portal-brand"><span>S</span><div>SPEEDY LIVE<small>CUSTOMER SPACE</small></div></div>
+      <p className="portal-eyebrow">YOUR PRIVATE WORKSPACE</p>
+      <h1>{mode === "login" ? "Sign in to your account" : mode === "register" ? "Create your account" : "Verify your email"}</h1>
+      <p className="portal-muted">{mode === "verify" ? "Paste the verification token sent to your email address." : "Your customer account is separate from the administrator dashboard."}</p>
+      {message && <div className="portal-message">{message}</div>}
+      {error && <div className="portal-error">{error}</div>}
+      <form className="portal-auth-form" onSubmit={submit}>
+        {mode !== "verify" ? <>
+          <label>Email address<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
+          <label>Password<input type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={mode === "register" ? 12 : 1} value={password} onChange={e => setPassword(e.target.value)} required /></label>
+        </> : <label>Verification token<input value={verificationToken} onChange={e => setVerificationToken(e.target.value)} required /></label>}
+        <button className="portal-primary" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in" : mode === "register" ? "Create account" : "Verify email"}</button>
+      </form>
+      <div className="portal-auth-switch">{mode === "login" ? <><button onClick={() => { setMode("register"); setError(""); setMessage(""); }}>Create an account</button><button onClick={() => { setMode("verify"); setError(""); setMessage(""); }}>I need to verify my email</button></> : <button onClick={() => { setMode("login"); setError(""); setMessage(""); }}>Back to sign in</button>}</div>
+      {!API_BASE && <div className="portal-config-warning">The staging API address has not been configured. Account actions will become available after the backend staging service is hosted and connected.</div>}
+      <p className="portal-footnote">CUSTOMER INTERFACE · ADMIN ACCESS IS SEPARATE</p>
+    </section>
+  </main>;
+}
