@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import CustomerPortal from "./CustomerPortal";
-import { MotionLab } from "./MotionLab";
+const MotionLab = lazy(() => import("./MotionLab").then(module => ({ default: module.MotionLab })));
 import "./app-shell.css";
 
 type View = "customer" | "lab";
@@ -15,6 +15,6 @@ export default function App() {
         <button className={view === "lab" ? "active" : ""} onClick={() => setView("lab")}>Movement research</button>
       </div>
     </nav>
-    {view === "customer" ? <CustomerPortal /> : <MotionLab />}
+    {view === "customer" ? <CustomerPortal /> : <Suspense fallback={<div className="portal-muted" style={{padding:24}}>Loading movement research tools…</div>}><MotionLab /></Suspense>}
   </div>;
 }
