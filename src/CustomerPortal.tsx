@@ -32,6 +32,7 @@ export default function CustomerPortal() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [engineCapabilities, setEngineCapabilities] = useState<Record<string, unknown> | null>(null);
+  const [identityConsent, setIdentityConsent] = useState(false);
 
   function fail(err: unknown) {
     setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -139,6 +140,48 @@ export default function CustomerPortal() {
     finally { setBusy(false); }
   }
 
+  async function prepareIdentity(asset: Media) {
+    if (!identityConsent) {
+      setError("Please give separate consent before preparing a photo identity.");
+      return;
+    }
+    if (!asset.consent_active) {
+      setError("This photo's storage consent is inactive. Upload it again before use.");
+      return;
+    }
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const response = await fetch(`${API_BASE}/media/${asset.id}/content`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error("Unable to retrieve your private photo.");
+      const blob = await response.blob();
+      const bitmap = await createImageBitmap(blob);
+      try {
+        const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+        const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+        const result = await api("/identities", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            photos: [{ media_id: asset.id, mime_type: asset.mime_type, width: bitmap.width, height: bitmap.height, sha256 }],
+            consent_granted: true,
+            consent_purpose: "photorealistic-live-swap",
+            consent_version: "live-swap-consent-v1",
+            consented_at: new Date().toISOString(),
+            requested_modes: ["photo", "face", "body", "full"],
+            contract_version: "1.0.0",
+          }),
+        }, token);
+        setIdentityConsent(false);
+        setMessage(`Photo identity ${result.identity_id} registered. ${result.message}`);
+      } finally {
+        bitmap.close();
+      }
+    } catch (err) { fail(err); }
+    finally { setBusy(false); }
+  }
+
   async function deletePhoto(id: string) {
     setBusy(true); setError(""); setMessage("");
     try {
@@ -178,9 +221,10 @@ export default function CustomerPortal() {
         <p className="portal-muted">Your selected identity will eventually follow your live facial expressions and supported body movements during a call. The staging engine is still being built; no animation is generated yet.</p>
         <div className="portal-message" role="status">{engineCapabilities ? `Engine status: ${String(engineCapabilities.status ?? "unknown")} · Available: ${String(engineCapabilities.available ?? false)} · Qualified: ${String(engineCapabilities.qualified ?? false)}` : "Engine capability status is currently unavailable."}</div>
         <div className="portal-muted">Planned modes: Photo Swap · Face Swap · Body Swap · Full Swap. Processing and live calling remain disabled until the engine is qualified.</div>
+        <label className="portal-consent"><input type="checkbox" checked={identityConsent} onChange={e => setIdentityConsent(e.target.checked)} /> I explicitly authorize preparing my selected photograph as my identity for photorealistic Photo Swap, Face Swap, Body Swap and Full Swap processing. I understand this does not start animation or train a model.</label>
       </section>
       <section className="portal-card"><div className="portal-section-title"><div><p className="portal-eyebrow">YOUR LIBRARY</p><h2>Saved photos</h2></div><span>{assets.length} photo(s)</span></div>
-        {assets.length === 0 ? <p className="portal-muted">No photos uploaded yet.</p> : <div className="portal-gallery">{assets.map(asset => <article className="portal-photo" key={asset.id}>{imageUrls[asset.id] ? <img src={imageUrls[asset.id]} alt="Your private upload" /> : <div className="portal-photo-placeholder">Private photo</div>}<div className="portal-photo-info"><strong>{asset.original_filename}</strong><span>{Math.ceil(asset.byte_size / 1024)} KB · {asset.consent_active ? "Consent active" : "Consent withdrawn"}</span><button className="portal-delete" disabled={busy} onClick={() => deletePhoto(asset.id)}>Delete photo</button></div></article>)}</div>}
+        {assets.length === 0 ? <p className="portal-muted">No photos uploaded yet.</p> : <div className="portal-gallery">{assets.map(asset => <article className="portal-photo" key={asset.id}>{imageUrls[asset.id] ? <img src={imageUrls[asset.id]} alt="Your private upload" /> : <div className="portal-photo-placeholder">Private photo</div>}<div className="portal-photo-info"><strong>{asset.original_filename}</strong><span>{Math.ceil(asset.byte_size / 1024)} KB · {asset.consent_active ? "Consent active" : "Consent withdrawn"}</span><button className="portal-primary" disabled={busy || !identityConsent || !asset.consent_active} onClick={() => prepareIdentity(asset)}>Prepare swap identity</button><button className="portal-delete" disabled={busy} onClick={() => deletePhoto(asset.id)}>Delete photo</button></div></article>)}</div>}
       </section>
       <p className="portal-footnote">STAGING SERVICE · Photo animation, live calling and recording are not yet available.</p>
     </main>;
