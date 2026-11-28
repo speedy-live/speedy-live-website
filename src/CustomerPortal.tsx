@@ -5,7 +5,7 @@ type Account = { id: string; email: string; role: "customer"; is_verified: boole
 type Media = { id: string; original_filename: string; mime_type: string; byte_size: number; created_at: string; consent_active: boolean };
 type AuthMode = "login" | "register" | "verify";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");
 
 async function api(path: string, init: RequestInit = {}, token?: string) {
   if (!API_BASE) throw new Error("The staging API address has not been configured yet.");
