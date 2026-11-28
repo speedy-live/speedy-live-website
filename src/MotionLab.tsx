@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import AvatarPreview from "./AvatarPreview";
 import PhotoStudio from "./PhotoStudio";
+import { validateMotionFrame } from "./engine/motion-core";
 import {
   FaceLandmarker,
   FilesetResolver,
@@ -153,6 +154,7 @@ export function MotionLab() {
 
   const frameRef = useRef<number | null>(null);
   const lastVideoTimeRef = useRef(-1);
+  const sequenceRef = useRef(0);
 
   const [cameraOn, setCameraOn] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -431,6 +433,37 @@ export function MotionLab() {
              */
             const landmarks =
               poseResult.landmarks?.[0] ?? [];
+
+            const processedAtMs = performance.now();
+            const blendshapeValues: Record<string, number> = {};
+            for (const item of faceCategories ?? []) {
+              blendshapeValues[item.categoryName] = item.score;
+            }
+
+            const motionFrame = validateMotionFrame({
+              sequence: ++sequenceRef.current,
+              capturedAtMs: now,
+              processedAtMs,
+              face: {
+                detected: foundFace,
+                yaw: Number.parseFloat(rotation.yaw),
+                pitch: Number.parseFloat(rotation.pitch),
+                roll: Number.parseFloat(rotation.roll),
+                blendshapes: blendshapeValues
+              },
+              body: { detected: foundPose, landmarks },
+              hands: { detected: foundHands > 0, count: foundHands },
+              diagnostics: {
+                trackingDurationMs: processedAtMs - now,
+                captureToProcessMs: processedAtMs - now
+              }
+            });
+
+            window.dispatchEvent(
+              new CustomEvent("speedy-live-motion-frame", {
+                detail: motionFrame
+              })
+            );
 
             window.dispatchEvent(
               new CustomEvent("speedy-live-pose", {
