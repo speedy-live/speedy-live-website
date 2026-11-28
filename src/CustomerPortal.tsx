@@ -177,7 +177,7 @@ export default function CustomerPortal() {
             consent_purpose: "photorealistic-live-swap",
             consent_version: "live-swap-consent-v1",
             consented_at: new Date().toISOString(),
-            requested_modes: ["photo", "face", "body", "full"],
+            requested_modes: ["photo", "face", "body", "movement", "full"],
             contract_version: "1.0.0",
           }),
         }, token);
@@ -235,12 +235,19 @@ export default function CustomerPortal() {
         </form>
       </section>
       <section className="portal-card">
-        <p className="portal-eyebrow">PHOTO · FACE · BODY SWAP</p>
-        <h2>Photorealistic live swap</h2>
-        <p className="portal-muted">Your selected identity will eventually follow your live facial expressions and supported body movements during a call. The staging engine is still being built; no animation is generated yet.</p>
+        <p className="portal-eyebrow">YOUR SWAP STUDIO</p>
+        <h2>Choose a swapping mode</h2>
+        <p className="portal-muted">All five modes belong here in Customer Space. They are shown separately so you can see what each mode is designed to do. Processing stays locked until its real inference model passes testing.</p>
         <div className="portal-message" role="status">{engineCapabilities ? `Engine status: ${String(engineCapabilities.status ?? "unknown")} · Available: ${String(engineCapabilities.available ?? false)} · Qualified: ${String(engineCapabilities.qualified ?? false)}` : "Engine capability status is currently unavailable."}</div>
-        <div className="portal-muted">Planned modes: Photo Swap · Face Swap · Body Swap · Full Swap. Processing and live calling remain disabled until the engine is qualified.</div>
-        <label className="portal-consent"><input type="checkbox" checked={identityConsent} onChange={e => setIdentityConsent(e.target.checked)} /> I explicitly authorize preparing my selected photograph as my identity for photorealistic Photo Swap, Face Swap, Body Swap and Full Swap processing. I understand this does not start animation or train a model.</label>
+        <div className="swap-mode-grid">
+          <article className="swap-mode-card"><span className="swap-mode-icon">▧</span><h3>Photo Swap</h3><p>Animate a selected still photo with supported source motion.</p><span className="swap-mode-status">IN DEVELOPMENT</span></article>
+          <article className="swap-mode-card"><span className="swap-mode-icon">◉</span><h3>Face Swap</h3><p>Transfer a consented face identity while preserving natural expressions.</p><span className="swap-mode-status">IN DEVELOPMENT</span></article>
+          <article className="swap-mode-card"><span className="swap-mode-icon">▣</span><h3>Body Swap</h3><p>Transfer full-body appearance and proportions with realistic motion.</p><span className="swap-mode-status">IN DEVELOPMENT</span></article>
+          <article className="swap-mode-card"><span className="swap-mode-icon">↗</span><h3>Movement Swap</h3><p>Drive the selected identity with another person's movement.</p><span className="swap-mode-status">IN DEVELOPMENT</span></article>
+          <article className="swap-mode-card swap-mode-card-featured"><span className="swap-mode-icon">✦</span><h3>Full Swap</h3><p>Combine face, body, appearance and movement in one complete swap.</p><span className="swap-mode-status">IN DEVELOPMENT</span></article>
+        </div>
+        <p className="portal-muted">No mode currently generates a finished swap. This status is controlled by the backend engine qualification checks, not by a visual demo.</p>
+        <label className="portal-consent"><input type="checkbox" checked={identityConsent} onChange={e => setIdentityConsent(e.target.checked)} /> I explicitly authorize preparing my selected photograph as my identity for Photo Swap, Face Swap, Body Swap, Movement Swap and Full Swap. I understand this does not start animation or train a model.</label>
         <div className="portal-section-title"><div><p className="portal-eyebrow">REGISTERED IDENTITIES</p><h3>Your prepared photo identities</h3></div><span>{identities.length} identity(s)</span></div>
         {identities.length === 0 ? <p className="portal-muted">No identities prepared yet. Choose a saved photo below after granting consent.</p> : <div className="portal-gallery">{identities.map(identity => <article className="portal-photo" key={identity.identity_id}><div className="portal-photo-info"><strong>Identity {identity.identity_id.slice(0, 8)}</strong><span>{identity.photo_count} photo(s) · {identity.requested_modes.join(", ")} · {identity.engine_status}</span><button className="portal-delete" disabled={busy} onClick={() => deleteIdentity(identity.identity_id)}>Delete identity</button></div></article>)}</div>}
       </section>
