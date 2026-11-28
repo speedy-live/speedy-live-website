@@ -31,10 +31,19 @@ export default function CustomerPortal() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [engineCapabilities, setEngineCapabilities] = useState<Record<string, unknown> | null>(null);
 
   function fail(err: unknown) {
     setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
   }
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE}/engine/capabilities`).then(response => response.ok ? response.json() : null)
+      .then(data => { if (active && data) setEngineCapabilities(data); })
+      .catch(() => { if (active) setEngineCapabilities(null); });
+    return () => { active = false; };
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -162,6 +171,13 @@ export default function CustomerPortal() {
           <label className="portal-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> I consent to storing this photo privately so I can request animation processing. I understand it will not be used for model training.</label>
           <button className="portal-primary" disabled={busy || !file || !consent}>{busy ? "Please wait…" : "Upload photo securely"}</button>
         </form>
+      </section>
+      <section className="portal-card">
+        <p className="portal-eyebrow">PHOTO · FACE · BODY SWAP</p>
+        <h2>Photorealistic live swap</h2>
+        <p className="portal-muted">Your selected identity will eventually follow your live facial expressions and supported body movements during a call. The staging engine is still being built; no animation is generated yet.</p>
+        <div className="portal-message" role="status">{engineCapabilities ? `Engine status: ${String(engineCapabilities.status ?? "unknown")} · Available: ${String(engineCapabilities.available ?? false)} · Qualified: ${String(engineCapabilities.qualified ?? false)}` : "Engine capability status is currently unavailable."}</div>
+        <div className="portal-muted">Planned modes: Photo Swap · Face Swap · Body Swap · Full Swap. Processing and live calling remain disabled until the engine is qualified.</div>
       </section>
       <section className="portal-card"><div className="portal-section-title"><div><p className="portal-eyebrow">YOUR LIBRARY</p><h2>Saved photos</h2></div><span>{assets.length} photo(s)</span></div>
         {assets.length === 0 ? <p className="portal-muted">No photos uploaded yet.</p> : <div className="portal-gallery">{assets.map(asset => <article className="portal-photo" key={asset.id}>{imageUrls[asset.id] ? <img src={imageUrls[asset.id]} alt="Your private upload" /> : <div className="portal-photo-placeholder">Private photo</div>}<div className="portal-photo-info"><strong>{asset.original_filename}</strong><span>{Math.ceil(asset.byte_size / 1024)} KB · {asset.consent_active ? "Consent active" : "Consent withdrawn"}</span><button className="portal-delete" disabled={busy} onClick={() => deletePhoto(asset.id)}>Delete photo</button></div></article>)}</div>}
