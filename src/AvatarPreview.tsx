@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { MotionSmoother, type MotionFrame } from "./engine/motion-core";
 import "./avatar-preview.css";
 
 type Landmark = {
@@ -47,6 +48,7 @@ function pointToVector(point: Landmark) {
 export default function AvatarPreview({ mode, tracking }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const latestPose = useRef<PoseMessage | null>(null);
+  const smootherRef = useRef(new MotionSmoother(35));
 
   useEffect(() => {
     const hostElement = hostRef.current;
@@ -187,12 +189,18 @@ export default function AvatarPreview({ mode, tracking }: Props) {
       }
     }
 
-    const handlePose = (event: Event) => {
-      const customEvent = event as CustomEvent<PoseMessage>;
-      latestPose.current = customEvent.detail;
+    const handleMotionFrame = (event: Event) => {
+      const customEvent = event as CustomEvent<MotionFrame>;
+      const frame = smootherRef.current.push(customEvent.detail);
+      latestPose.current = {
+        landmarks: frame.body.landmarks,
+        yaw: frame.face.yaw,
+        pitch: frame.face.pitch,
+        roll: frame.face.roll
+      };
     };
 
-    window.addEventListener("speedy-live-pose", handlePose);
+    window.addEventListener("speedy-live-motion-frame", handleMotionFrame);
 
     let animationFrame = 0;
     function animate() {
@@ -204,7 +212,8 @@ export default function AvatarPreview({ mode, tracking }: Props) {
 
     return () => {
       cancelAnimationFrame(animationFrame);
-      window.removeEventListener("speedy-live-pose", handlePose);
+      window.removeEventListener("speedy-live-motion-frame", handleMotionFrame);
+      smootherRef.current.reset();
       observer.disconnect();
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh) object.geometry.dispose();
