@@ -290,9 +290,13 @@ export default function CustomerPortal() {
     setLocalCallStream(null);
     setRemoteCallStream(null);
     setCallStatus(status);
-    void api("/calls/invitations", {}, token)
-      .then(result => setCallInvitations((result.items ?? []) as CallInvitation[]))
-      .catch(() => undefined);
+    void Promise.all([
+      api("/calls/invitations", {}, token),
+      api("/calls/history", {}, token),
+    ]).then(([result, history]) => {
+      setCallInvitations((result.items ?? []) as CallInvitation[]);
+      setCallHistory((history.items ?? []) as CallHistoryItem[]);
+    }).catch(() => undefined);
   }
 
   async function joinCall(invitation: CallInvitation) {
