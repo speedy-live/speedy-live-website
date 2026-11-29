@@ -256,6 +256,8 @@ export default function CustomerPortal() {
   useEffect(() => () => {
     callSocketRef.current?.close();
     peerConnectionRef.current?.close();
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    else recordingCleanupRef.current?.();
     localCallStreamRef.current?.getTracks().forEach(track => track.stop());
   }, []);
 
@@ -922,7 +924,7 @@ export default function CustomerPortal() {
       <section className="portal-card"><div className="portal-section-title"><div><p className="portal-eyebrow">YOUR LIBRARY</p><h2>Saved photos</h2></div><span>{assets.length} photo(s)</span></div>
         {assets.length === 0 ? <p className="portal-muted">No photos uploaded yet.</p> : <div className="portal-gallery">{assets.map(asset => <article className="portal-photo" key={asset.id}>{imageUrls[asset.id] ? <img src={imageUrls[asset.id]} alt="Your private upload" /> : <div className="portal-photo-placeholder">Private photo</div>}<div className="portal-photo-info"><strong>{asset.original_filename}</strong><span>{Math.ceil(asset.byte_size / 1024)} KB · {asset.consent_active ? "Consent active" : "Consent withdrawn"}</span><button className="portal-primary" disabled={PREVIEW_MODE || busy || !identityConsent || !asset.consent_active} onClick={() => prepareIdentity(asset)}>Prepare swap identity</button><button className="portal-delete" disabled={PREVIEW_MODE || busy} onClick={() => deletePhoto(asset.id)}>Delete photo</button></div></article>)}</div>}
       </section>
-      <p className="portal-footnote">{PREVIEW_MODE ? "PUBLIC STAGING PREVIEW · SAMPLE CONTENT ONLY · CUSTOMER AUTHENTICATION NOT YET CONNECTED" : "STAGING SERVICE · Photo animation, network-qualified live calling and recording are not yet available."}</p>
+      <p className="portal-footnote">{PREVIEW_MODE ? "PUBLIC STAGING PREVIEW · SAMPLE CONTENT ONLY · CUSTOMER AUTHENTICATION NOT YET CONNECTED" : "STAGING SERVICE · Photo animation and network-qualified calling are not yet available. Local consent-gated call recordings stay on each device."}</p>
     </main>;
   }
 
