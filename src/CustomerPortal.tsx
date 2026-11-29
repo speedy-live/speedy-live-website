@@ -228,6 +228,15 @@ export default function CustomerPortal() {
     return () => { active = false; window.clearInterval(timer); };
   }, [token]);
 
+  async function copyCustomerAccountId() {
+    try {
+      await navigator.clipboard.writeText(account?.id ?? "");
+      setCallMessage("Your customer account ID has been copied. Share it only with people you want to receive call invitations from.");
+    } catch {
+      setCallError("Clipboard access is unavailable. You can copy your account ID from the account details shown below.");
+    }
+  }
+
   async function sendCallInvitation(event: FormEvent) {
     event.preventDefault();
     if (!CALLING_ENABLED || PREVIEW_MODE || !callTargetId.trim()) return;
@@ -398,6 +407,11 @@ export default function CustomerPortal() {
             <span>{PREVIEW_MODE ? "This public sample workspace cannot create real customer invitations." : "The backend call workflow must be deployed and the VITE_LIVE_CALLING_ENABLED feature flag enabled before customer invitations can be used."}</span>
           </div>
         ) : <>
+          <div className="call-account-id">
+            <span>Your customer account ID</span>
+            <code>{account.id}</code>
+            <button type="button" className="portal-outline" onClick={copyCustomerAccountId}>Copy my ID</button>
+          </div>
           <form className="call-invite-form" onSubmit={sendCallInvitation}>
             <label htmlFor="call-target-id">Recipient customer account ID</label>
             <input id="call-target-id" value={callTargetId} onChange={event => setCallTargetId(event.target.value)} placeholder="Paste the other customer's account ID" maxLength={80} required />
