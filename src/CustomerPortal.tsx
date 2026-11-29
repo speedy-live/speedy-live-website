@@ -339,11 +339,47 @@ export default function CustomerPortal() {
         if (event.streams[0]) setRemoteCallStream(event.streams[0]);
       };
       peer.onconnectionstatechange = () => {
-        if (peer.connectionState === "connected") setCallStatus("Video and audio connected.");
+        if (peer.connectionState === "connected") setCallStatus("Media transport connected. Checking network route…");
         else if (peer.connectionState === "failed") {
           setCallStatus("Media connection failed. This network may require a TURN relay.");
         } else if (peer.connectionState === "disconnected") {
           setCallStatus("Media connection interrupted. Waiting for the network…");
+        } else if (peer.connectionState === "connecting") {
+          setCallStatus("Negotiating audio and video…");
+        }
+      };
+      peer.oniceconnectionstatechange = async () => {
+        if (peer.iceConnectionState === "failed") {
+          setCallStatus("ICE connectivity failed. Check TURN relay and network firewall settings.");
+          return;
+        }
+        if (peer.iceConnectionState === "disconnected") {
+          setCallStatus("Network route interrupted. Attempting to recover…");
+          return;
+        }
+        if (peer.iceConnectionState !== "connected" && peer.iceConnectionState !== "completed") return;
+        try {
+          const stats = await peer.getStats();
+          let selectedPair: any = null;
+          stats.forEach((stat: any) => {
+            if (stat.type === "transport" && stat.selectedCandidatePairId) {
+              selectedPair = stats.get(stat.selectedCandidatePairId) ?? selectedPair;
+            } else if (stat.type === "candidate-pair" && stat.state === "succeeded" && stat.nominated) {
+              selectedPair = stat;
+            }
+          });
+          if (selectedPair) {
+            const local = stats.get(selectedPair.localCandidateId) as any;
+            const remote = stats.get(selectedPair.remoteCandidateId) as any;
+            const route = [local?.candidateType, remote?.candidateType].filter(Boolean).join(" ↔ ");
+            setCallStatus(route
+              ? `Audio/video connected · ICE route: ${route}`
+              : "Audio/video connected. Network route selected.");
+          } else {
+            setCallStatus("Audio/video connected. Network route selected.");
+          }
+        } catch {
+          setCallStatus("Audio/video connected.");
         }
       };
 
