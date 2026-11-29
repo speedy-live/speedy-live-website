@@ -25,3 +25,5 @@ This repository is for the public customer-facing application only.
 React + Vite + TypeScript. Configure `VITE_API_BASE_URL` with the HTTPS staging API origin in the build environment. This is public configuration, not a secret. Do not add credentials to VITE_ variables.
 
 Cloudflare Pages is intended for the static customer frontend; Python inference is a separate backend service. Use staging first. Do not connect this repository to production until customer workflows, authentication, durable media storage, API integration, privacy/security checks pass and the owner explicitly approves launch.
+
+<!-- Staging deployment trigger: verify Cloudflare Pages Git integration after GitHub authorization was restored. -->
