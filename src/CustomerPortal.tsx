@@ -69,6 +69,10 @@ export default function CustomerPortal() {
   const [callInvitations, setCallInvitations] = useState<CallInvitation[]>([]);
   const [callHistory, setCallHistory] = useState<CallHistoryItem[]>([]);
   const [recordingConsent, setRecordingConsent] = useState<Record<string, boolean>>({});
+  const [bothRecordingConsented, setBothRecordingConsented] = useState(false);
+  const [localRecordingActive, setLocalRecordingActive] = useState(false);
+  const [localRecordingUrl, setLocalRecordingUrl] = useState("");
+  const [localRecordingError, setLocalRecordingError] = useState("");
   const [callBusy, setCallBusy] = useState(false);
   const [callMessage, setCallMessage] = useState("");
   const [callError, setCallError] = useState("");
@@ -82,6 +86,10 @@ export default function CustomerPortal() {
   const activeCallRef = useRef<ActiveCall | null>(null);
   const localCallVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteCallVideoRef = useRef<HTMLVideoElement | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordingChunksRef = useRef<Blob[]>([]);
+  const recordingFrameRef = useRef<number | null>(null);
+  const recordingCleanupRef = useRef<(() => void) | null>(null);
 
   function fail(err: unknown) {
     setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -273,12 +281,49 @@ export default function CustomerPortal() {
     return () => { active = false; window.clearInterval(timer); };
   }, [token]);
 
+  useEffect(() => {
+    if (!activeCall || !token || PREVIEW_MODE || !CALLING_ENABLED) {
+      setBothRecordingConsented(false);
+      return;
+    }
+    let active = true;
+    const refreshConsent = async () => {
+      try {
+        const state = await api(
+          `/calls/rooms/${activeCall.roomId}/recording-consent`,
+          {},
+          token,
+        );
+        if (!active) return;
+        const both = state.both_participants_consented === true;
+        setBothRecordingConsented(both);
+        const own = state.participants?.[account?.id ?? ""];
+        if (typeof own === "boolean") {
+          setRecordingConsent(current => ({ ...current, [activeCall.roomId]: own }));
+        }
+        if (!both && recorderRef.current?.state === "recording") {
+          recorderRef.current.stop();
+          setLocalRecordingError("Recording stopped because a participant's consent is no longer active.");
+        }
+      } catch {
+        if (active && recorderRef.current?.state === "recording") {
+          recorderRef.current.stop();
+          setLocalRecordingError("Recording stopped because consent status could not be verified.");
+        }
+      }
+    };
+    void refreshConsent();
+    const timer = window.setInterval(() => { void refreshConsent(); }, 3000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [activeCall?.roomId, token]);
+
   function finishCall(sendHangup: boolean, status = "Call ended.") {
     const call = activeCallRef.current;
     const socket = callSocketRef.current;
     if (sendHangup && call && socket?.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify({ type: "hangup", to: call.peerAccountId, payload: {} }));
     }
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
     callSocketRef.current = null;
     peerConnectionRef.current?.close();
     peerConnectionRef.current = null;
@@ -476,6 +521,91 @@ export default function CustomerPortal() {
       finishCall(false, "Call could not be started.");
       setCallError(err instanceof Error ? err.message : "Unable to start the live call.");
     } finally { setCallBusy(false); }
+  }
+
+  function startLocalCallRecording() {
+    if (!activeCall || !bothRecordingConsented || !localCallStream || !remoteCallStream) {
+      setLocalRecordingError("Both participants must consent and both video streams must be connected.");
+      return;
+    }
+    if (!("MediaRecorder" in window) || !HTMLCanvasElement.prototype.captureStream) {
+      setLocalRecordingError("This browser does not support local call recording.");
+      return;
+    }
+    try {
+      setLocalRecordingError("");
+      const canvas = document.createElement("canvas");
+      canvas.width = 1280;
+      canvas.height = 720;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Unable to create the recording canvas.");
+      const draw = () => {
+        context.fillStyle = "#07131d";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        const left = localCallVideoRef.current;
+        const right = remoteCallVideoRef.current;
+        if (left && left.readyState >= 2) context.drawImage(left, 0, 0, 640, 720);
+        if (right && right.readyState >= 2) context.drawImage(right, 640, 0, 640, 720);
+        recordingFrameRef.current = requestAnimationFrame(draw);
+      };
+      draw();
+
+      const audioContext = new AudioContext();
+      const audioDestination = audioContext.createMediaStreamDestination();
+      if (localCallStream.getAudioTracks().length) {
+        audioContext.createMediaStreamSource(localCallStream).connect(audioDestination);
+      }
+      if (remoteCallStream.getAudioTracks().length) {
+        audioContext.createMediaStreamSource(remoteCallStream).connect(audioDestination);
+      }
+      const videoStream = canvas.captureStream(24);
+      const recordingStream = new MediaStream([
+        ...videoStream.getVideoTracks(),
+        ...audioDestination.stream.getAudioTracks(),
+      ]);
+      const mimeType = [
+        "video/webm;codecs=vp9,opus",
+        "video/webm;codecs=vp8,opus",
+        "video/webm",
+      ].find(type => MediaRecorder.isTypeSupported(type));
+      if (!mimeType) throw new Error("This browser has no supported WebM recording format.");
+      const recorder = new MediaRecorder(recordingStream, { mimeType });
+      recordingChunksRef.current = [];
+      recorder.ondataavailable = event => {
+        if (event.data.size > 0) recordingChunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(recordingChunksRef.current, { type: recorder.mimeType || "video/webm" });
+        if (blob.size > 0) {
+          setLocalRecordingUrl(current => {
+            if (current) URL.revokeObjectURL(current);
+            return URL.createObjectURL(blob);
+          });
+        }
+        setLocalRecordingActive(false);
+        recordingCleanupRef.current?.();
+        recordingCleanupRef.current = null;
+        recorderRef.current = null;
+      };
+      recordingCleanupRef.current = () => {
+        if (recordingFrameRef.current !== null) cancelAnimationFrame(recordingFrameRef.current);
+        recordingFrameRef.current = null;
+        recordingStream.getTracks().forEach(track => track.stop());
+        void audioContext.close().catch(() => undefined);
+      };
+      recorderRef.current = recorder;
+      recorder.start(1000);
+      setLocalRecordingActive(true);
+      setCallMessage("Local recording started. It will be saved only on this device.");
+    } catch (err) {
+      recordingCleanupRef.current?.();
+      recordingCleanupRef.current = null;
+      setLocalRecordingError(err instanceof Error ? err.message : "Unable to start local recording.");
+    }
+  }
+
+  function stopLocalCallRecording() {
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
   }
 
   async function saveRecordingConsent(consented: boolean) {
@@ -704,7 +834,15 @@ export default function CustomerPortal() {
             </div>
             <div className="call-recording-consent">
               <strong>Recording consent preference</strong>
-              <span>Call recording is not available yet. These controls save your preference only; they do not start recording.</span>
+              <span>Both participants must consent before local recording is enabled. Local recordings are downloaded on this device only; they are not uploaded to SPEEDY LIVE.</span>
+              <small>{bothRecordingConsented ? "Both participants have consented." : "Waiting for both participants to consent."}</small>
+              <div className="call-invitation-actions">
+                {!localRecordingActive
+                  ? <button type="button" className="portal-primary" disabled={!bothRecordingConsented || !remoteCallStream || !localCallStream} onClick={startLocalCallRecording}>Start local recording</button>
+                  : <button type="button" className="portal-delete" onClick={stopLocalCallRecording}>Stop recording</button>}
+                {localRecordingUrl && <a className="portal-outline" href={localRecordingUrl} download={`speedy-live-call-${activeCall.roomId.slice(0, 8)}.webm`}>Download recording</a>}
+              </div>
+              {localRecordingError && <div className="portal-error" role="alert">{localRecordingError}</div>}
               <div className="call-invitation-actions">
                 <button type="button" className="portal-primary" disabled={callBusy || recordingConsent[activeCall.roomId] === true} onClick={() => saveRecordingConsent(true)}>I consent to future recording</button>
                 <button type="button" className="portal-outline" disabled={callBusy || recordingConsent[activeCall.roomId] === false} onClick={() => saveRecordingConsent(false)}>I do not consent</button>
