@@ -23,20 +23,7 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-
 // Public staging preview: uses a local demo identity only. No customer API or private data is accessed.
 const PREVIEW_MODE = true;
 const CALLING_ENABLED = import.meta.env.VITE_LIVE_CALLING_ENABLED === "true";
-// Public STUN URLs only. Never put long-lived TURN usernames or credentials in Vite variables.
-const ICE_SERVERS: RTCIceServer[] = (() => {
-  try {
-    const parsed = JSON.parse(import.meta.env.VITE_STUN_SERVERS_JSON ?? "[]");
-    if (!Array.isArray(parsed)) return [];
-    return parsed.map((item: unknown) => {
-      if (typeof item === "string") return { urls: item };
-      if (item && typeof item === "object" && "urls" in item) {
-        return { urls: (item as { urls: string | string[] }).urls };
-      }
-      return null;
-    }).filter((item): item is RTCIceServer => item !== null);
-  } catch { return []; }
-})();
+;
 
 async function api(path: string, init: RequestInit = {}, token?: string) {
   if (!API_BASE) throw new Error("The staging API address has not been configured yet.");
@@ -312,7 +299,9 @@ export default function CustomerPortal() {
       activeCallRef.current = active;
       setActiveCall(active);
 
-      const peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const iceConfig = await api("/calls/ice-config", {}, token);
+      const iceServers = Array.isArray(iceConfig.ice_servers) ? iceConfig.ice_servers as RTCIceServer[] : [];
+      const peer = new RTCPeerConnection({ iceServers });
       peerConnectionRef.current = peer;
       stream.getTracks().forEach(track => peer.addTrack(track, stream));
       peer.ontrack = event => {
@@ -411,9 +400,11 @@ export default function CustomerPortal() {
       socket.onclose = () => {
         if (callSocketRef.current === socket) finishCall(false, "Call signaling disconnected.");
       };
-      setCallStatus(ICE_SERVERS.length
-        ? "Opening secure call connection…"
-        : "Signaling is starting. No STUN/TURN servers are configured; media may only connect on compatible networks.");
+      setCallStatus(iceConfig.turn_configured
+        ? "Opening secure call connection with TURN relay…"
+        : iceConfig.stun_configured
+          ? "Opening secure call connection with STUN. Some networks may still require TURN."
+          : "No STUN/TURN servers are configured; attempting a direct connection on compatible networks.");
     } catch (err) {
       finishCall(false, "Call could not be started.");
       setCallError(err instanceof Error ? err.message : "Unable to start the live call.");
