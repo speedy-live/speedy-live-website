@@ -11,3 +11,44 @@
 .swap-mode-status{display:inline-block;padding:5px 8px;border:1px solid #705d32;border-radius:20px;background:#302a19;color:#f0d99c;font-size:8px;font-weight:800;letter-spacing:.12em}
 
 .portal-preview-notice{margin:14px 0 18px;padding:13px 15px;border:1px solid #806b35;border-radius:10px;background:#302a19;color:#f2dda5;font-size:11px;line-height:1.6}.portal-outline:disabled{opacity:.7;cursor:default}
+
+
+/* SPEEDY LIVE creative studio refresh — yellow + green */
+:root{color-scheme:dark}
+.customer-portal,.customer-auth-shell{color:#f5f8e9}
+.customer-portal{position:relative;isolation:isolate}
+.customer-portal:before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 12% 8%,#b5e52a18,transparent 34%),radial-gradient(ellipse at 88% 30%,#20c87816,transparent 32%);animation:studioGlow 12s ease-in-out infinite alternate}
+@keyframes studioGlow{0%{transform:translate3d(-1%,0,0) scale(1)}100%{transform:translate3d(1.5%,1%,0) scale(1.06)}}
+.portal-brand>span{background:linear-gradient(135deg,#d9f34a,#43d58b);box-shadow:0 0 24px #a9e83235;animation:brandPulse 3.2s ease-in-out infinite}
+@keyframes brandPulse{0%,100%{box-shadow:0 0 12px #a9e83225}50%{box-shadow:0 0 28px #a9e83270}}
+.portal-eyebrow{color:#c6e94b}
+.portal-hero{position:relative;overflow:hidden;border-color:#587a2a;background:linear-gradient(120deg,#263b18,#10291f 58%,#0a1a2d);box-shadow:0 18px 55px #0004}
+.portal-hero:after{content:"";position:absolute;top:-60%;left:-35%;width:35%;height:220%;transform:rotate(25deg);background:linear-gradient(90deg,transparent,#d8f34a16,transparent);animation:heroSweep 8s ease-in-out infinite}
+@keyframes heroSweep{0%,35%{left:-45%}75%,100%{left:130%}}
+.portal-status{color:#83ef9c}
+.portal-card{border-color:#3c5e2c;background:linear-gradient(145deg,#10251d,#091a2c 70%);box-shadow:0 12px 35px #0003;transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease}
+.portal-card:hover{transform:translateY(-3px);border-color:#9acb38;box-shadow:0 18px 45px #0005}
+.portal-primary{background:linear-gradient(105deg,#d6ef42,#55d887);color:#14210c;box-shadow:0 5px 18px #8bcf3530;transition:transform .2s ease,filter .2s ease,box-shadow .2s ease}
+.portal-primary:not(:disabled):hover{transform:translateY(-2px);filter:brightness(1.08);box-shadow:0 9px 24px #8bcf3555}
+.portal-primary:disabled{background:linear-gradient(105deg,#68733b,#37664c);color:#e2e8c9;opacity:.65}
+.portal-outline,.portal-resend{border-color:#557b39;background:#172b20;color:#d9ef9a}
+.portal-consent input{accent-color:#b9df3a}
+.portal-message{border-color:#4b914e;background:#112e20;color:#b8f5c2}
+.portal-error{border-color:#a35b39;background:#3a261c;color:#ffd2a8}
+.portal-preview-notice{border-color:#9abf37;background:#2c3518;color:#edffb2}
+.portal-upload input[type=file]{border-color:#71933a;background:#0d211a}
+.portal-photo{border-color:#466a35;transition:transform .22s ease,border-color .22s ease}
+.portal-photo:hover{transform:translateY(-4px);border-color:#b2d83c}
+.portal-photo img{animation:photoReveal .45s ease both}
+@keyframes photoReveal{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+.portal-photo-placeholder{background:linear-gradient(135deg,#1d3521,#10263a);color:#c5e77b}
+.swap-mode-card{overflow:hidden;transition:transform .24s ease,border-color .24s ease,box-shadow .24s ease;background:linear-gradient(145deg,#1c321d,#0b1c2b)}
+.swap-mode-card:hover{transform:translateY(-5px);border-color:#b4d83c;box-shadow:0 14px 32px #0005}
+.swap-mode-card-featured{border-color:#73a83d;background:linear-gradient(145deg,#2b401b,#103426)}
+.swap-mode-icon{background:linear-gradient(135deg,#526b20,#176c47);color:#e4fa76;animation:iconFloat 4s ease-in-out infinite}
+.swap-mode-card:nth-child(2) .swap-mode-icon{animation-delay:.35s}.swap-mode-card:nth-child(3) .swap-mode-icon{animation-delay:.7s}.swap-mode-card:nth-child(4) .swap-mode-icon{animation-delay:1.05s}.swap-mode-card:nth-child(5) .swap-mode-icon{animation-delay:1.4s}
+@keyframes iconFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-5px) rotate(3deg)}}
+.swap-mode-status{border-color:#8a9e3b;background:#303b19;color:#e9f99a}
+.swap-mode-card-featured .swap-mode-status{border-color:#3b9862;background:#143a2b;color:#9cf2b6}
+.portal-auth-card,.customer-auth-card{border-color:#496b30}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
