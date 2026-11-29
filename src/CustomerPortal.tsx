@@ -23,7 +23,6 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-
 // Public staging preview: uses a local demo identity only. No customer API or private data is accessed.
 const PREVIEW_MODE = true;
 const CALLING_ENABLED = import.meta.env.VITE_LIVE_CALLING_ENABLED === "true";
-;
 
 async function api(path: string, init: RequestInit = {}, token?: string) {
   if (!API_BASE) throw new Error("The staging API address has not been configured yet.");
@@ -606,7 +605,7 @@ export default function CustomerPortal() {
           </form>
           {callMessage && <div className="portal-message" role="status">{callMessage}</div>}
           {callError && <div className="portal-error" role="alert">{callError}</div>}
-          {ICE_SERVERS.length === 0 && <div className="portal-config-warning">No STUN/TURN servers are configured. WebRTC may connect on compatible networks, but many mobile and office networks require a TURN relay.</div>}
+          <div className="portal-config-warning">ICE server settings are supplied by the authenticated API. An owned TURN relay must be configured for reliable calls across mobile and office networks; long-lived TURN credentials are never placed in frontend build variables.</div>
           {activeCall && <div className="active-call-panel">
             <div className="portal-section-title"><div><p className="portal-eyebrow">LIVE SESSION</p><h3>Call in progress</h3></div><span>{callStatus}</span></div>
             <div className="active-call-videos">
