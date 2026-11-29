@@ -297,6 +297,7 @@ export default function CustomerPortal() {
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error("Camera and microphone access requires HTTPS and a supported browser.");
       }
+      if (cameraStream) stopCamera();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
       localCallStreamRef.current = stream;
       setLocalCallStream(stream);
