@@ -16,6 +16,16 @@ type CallInvitation = {
   room_expires_at?: string | null;
   room_status?: "active" | "ended" | "expired" | null;
 };
+type CallHistoryItem = {
+  room_id: string;
+  status: "active" | "ended" | "expired";
+  created_at: string;
+  started_at?: string | null;
+  ended_at?: string | null;
+  expires_at: string;
+  peer_account_id: string;
+  recording_consent_count: number;
+};
 type ActiveCall = { invitationId: string; roomId: string; peerAccountId: string; isCaller: boolean };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");
@@ -57,6 +67,8 @@ export default function CustomerPortal() {
   const [identityConsent, setIdentityConsent] = useState(false);
   const [callTargetId, setCallTargetId] = useState("");
   const [callInvitations, setCallInvitations] = useState<CallInvitation[]>([]);
+  const [callHistory, setCallHistory] = useState<CallHistoryItem[]>([]);
+  const [recordingConsent, setRecordingConsent] = useState<Record<string, boolean>>({});
   const [callBusy, setCallBusy] = useState(false);
   const [callMessage, setCallMessage] = useState("");
   const [callError, setCallError] = useState("");
@@ -238,13 +250,20 @@ export default function CustomerPortal() {
   useEffect(() => {
     if (!token || PREVIEW_MODE || !CALLING_ENABLED) {
       setCallInvitations([]);
+      setCallHistory([]);
       return;
     }
     let active = true;
     const loadInvitations = async () => {
       try {
-        const result = await api("/calls/invitations", {}, token);
-        if (active) setCallInvitations((result.items ?? []) as CallInvitation[]);
+        const [result, history] = await Promise.all([
+          api("/calls/invitations", {}, token),
+          api("/calls/history", {}, token),
+        ]);
+        if (active) {
+          setCallInvitations((result.items ?? []) as CallInvitation[]);
+          setCallHistory((history.items ?? []) as CallHistoryItem[]);
+        }
       } catch (err) {
         if (active) setCallError(err instanceof Error ? err.message : "Unable to refresh call invitations.");
       }
@@ -407,6 +426,24 @@ export default function CustomerPortal() {
     } catch (err) {
       finishCall(false, "Call could not be started.");
       setCallError(err instanceof Error ? err.message : "Unable to start the live call.");
+    } finally { setCallBusy(false); }
+  }
+
+  async function saveRecordingConsent(consented: boolean) {
+    if (!activeCall || !token) return;
+    setCallBusy(true); setCallError(""); setCallMessage("");
+    try {
+      await api(`/calls/rooms/${activeCall.roomId}/recording-consent`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ consented }),
+      }, token);
+      setRecordingConsent(current => ({ ...current, [activeCall.roomId]: consented }));
+      setCallMessage(consented
+        ? "Your consent preference is saved. Recording is not currently available."
+        : "Your preference not to be recorded is saved. Recording is not currently available.");
+    } catch (err) {
+      setCallError(err instanceof Error ? err.message : "Unable to save recording preference.");
     } finally { setCallBusy(false); }
   }
 
@@ -616,6 +653,15 @@ export default function CustomerPortal() {
               <span>Room {activeCall.roomId.slice(0, 10)}… · {callStatus || "Connecting…"}</span>
               <button type="button" className="portal-delete" onClick={hangUpCall}>Hang up</button>
             </div>
+            <div className="call-recording-consent">
+              <strong>Recording consent preference</strong>
+              <span>Call recording is not available yet. These controls save your preference only; they do not start recording.</span>
+              <div className="call-invitation-actions">
+                <button type="button" className="portal-primary" disabled={callBusy || recordingConsent[activeCall.roomId] === true} onClick={() => saveRecordingConsent(true)}>I consent to future recording</button>
+                <button type="button" className="portal-outline" disabled={callBusy || recordingConsent[activeCall.roomId] === false} onClick={() => saveRecordingConsent(false)}>I do not consent</button>
+              </div>
+              <small>Your saved preference: {recordingConsent[activeCall.roomId] === true ? "Consent given" : recordingConsent[activeCall.roomId] === false ? "Consent declined" : "Not set"}</small>
+            </div>
           </div>}
           <div className="call-invitation-list">
             <div className="portal-section-title"><div><p className="portal-eyebrow">CALL ACTIVITY</p><h3>Your invitations</h3></div><span>{callInvitations.length} record(s) · refreshes every 6 seconds</span></div>
@@ -644,6 +690,21 @@ export default function CustomerPortal() {
                 </div>
               </article>;
             })}
+          </div>
+          <div className="call-invitation-list">
+            <div className="portal-section-title"><div><p className="portal-eyebrow">CALL HISTORY</p><h3>Previous calls</h3></div><span>{callHistory.length} call(s)</span></div>
+            {callHistory.length === 0 ? <p className="portal-muted">Completed and active calls will appear here.</p> : callHistory.map(item => (
+              <article className="call-invitation-row" key={item.room_id}>
+                <div className="call-invitation-info">
+                  <strong>{item.status === "active" ? "Active call room" : item.status === "ended" ? "Completed call" : "Expired call"}</strong>
+                  <span>Other participant: {item.peer_account_id}</span>
+                  <span>Started: {item.started_at ? new Date(item.started_at).toLocaleString() : new Date(item.created_at).toLocaleString()}</span>
+                  <span>{item.ended_at ? `Ended: ${new Date(item.ended_at).toLocaleString()}` : item.status === "active" ? "Still active" : "End time not recorded"}</span>
+                  <span>Recording consent responses: {item.recording_consent_count}/2 · Recording unavailable</span>
+                </div>
+                <span className="call-room-status">{item.status.toUpperCase()}</span>
+              </article>
+            ))}
           </div>
         </>}
       </section>
