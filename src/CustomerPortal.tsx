@@ -23,10 +23,18 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-
 // Public staging preview: uses a local demo identity only. No customer API or private data is accessed.
 const PREVIEW_MODE = true;
 const CALLING_ENABLED = import.meta.env.VITE_LIVE_CALLING_ENABLED === "true";
+// Public STUN URLs only. Never put long-lived TURN usernames or credentials in Vite variables.
 const ICE_SERVERS: RTCIceServer[] = (() => {
   try {
-    const parsed = JSON.parse(import.meta.env.VITE_ICE_SERVERS_JSON ?? "[]");
-    return Array.isArray(parsed) ? parsed as RTCIceServer[] : [];
+    const parsed = JSON.parse(import.meta.env.VITE_STUN_SERVERS_JSON ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item: unknown) => {
+      if (typeof item === "string") return { urls: item };
+      if (item && typeof item === "object" && "urls" in item) {
+        return { urls: (item as { urls: string | string[] }).urls };
+      }
+      return null;
+    }).filter((item): item is RTCIceServer => item !== null);
   } catch { return []; }
 })();
 
