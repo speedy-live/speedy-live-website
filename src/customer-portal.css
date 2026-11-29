@@ -100,3 +100,12 @@
 .call-account-id{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:16px 0;padding:11px 13px;border:1px solid #496d32;border-radius:10px;background:#0b1d17}
 .call-account-id span{color:#cfe79b;font-size:10px;font-weight:700}
 .call-account-id code{flex:1;min-width:180px;overflow-wrap:anywhere;color:#eaf5c5;font-size:10px}
+
+.active-call-panel{margin:18px 0;padding:15px;border:1px solid #8fb33d;border-radius:13px;background:linear-gradient(145deg,#172d1d,#0b1d17)}
+.active-call-videos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.active-call-videos>div{display:grid;gap:7px;min-width:0}
+.active-call-videos video{display:block;width:100%;min-height:150px;max-height:340px;aspect-ratio:16/9;object-fit:contain;border:1px solid #5d8037;border-radius:10px;background:#020907}
+.active-call-videos span{color:#d5ed9b;font-size:10px;font-weight:700}
+.call-session-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:13px}
+.call-session-footer>span{color:#adc89a;font-size:10px;line-height:1.5}
+@media(max-width:560px){.active-call-videos{grid-template-columns:1fr}.active-call-videos video{min-height:190px}.call-session-footer{align-items:flex-start;flex-direction:column}}
