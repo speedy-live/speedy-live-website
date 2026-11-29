@@ -5,11 +5,22 @@ type Account = { id: string; email: string; role: "customer"; is_verified: boole
 type Media = { id: string; original_filename: string; mime_type: string; byte_size: number; created_at: string; consent_active: boolean };
 type Identity = { identity_id: string; created_at: string; photo_count: number; requested_modes: string[]; engine_status: string };
 type AuthMode = "login" | "register" | "verify";
+type CallInvitation = {
+  id: string;
+  caller_account_id: string;
+  callee_account_id: string;
+  status: "pending" | "accepted" | "rejected" | "cancelled" | "expired";
+  created_at: string;
+  expires_at: string;
+  room_id?: string | null;
+  room_expires_at?: string | null;
+};
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");
 
 // Public staging preview: uses a local demo identity only. No customer API or private data is accessed.
 const PREVIEW_MODE = true;
+const CALLING_ENABLED = import.meta.env.VITE_LIVE_CALLING_ENABLED === "true";
 
 async function api(path: string, init: RequestInit = {}, token?: string) {
   if (!API_BASE) throw new Error("The staging API address has not been configured yet.");
@@ -42,6 +53,11 @@ export default function CustomerPortal() {
   const [error, setError] = useState("");
   const [engineCapabilities, setEngineCapabilities] = useState<Record<string, unknown> | null>(null);
   const [identityConsent, setIdentityConsent] = useState(false);
+  const [callTargetId, setCallTargetId] = useState("");
+  const [callInvitations, setCallInvitations] = useState<CallInvitation[]>([]);
+  const [callBusy, setCallBusy] = useState(false);
+  const [callMessage, setCallMessage] = useState("");
+  const [callError, setCallError] = useState("");
 
   function fail(err: unknown) {
     setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -193,6 +209,72 @@ export default function CustomerPortal() {
     return () => { active = false; created.forEach(URL.revokeObjectURL); };
   }, [token, assets]);
 
+  useEffect(() => {
+    if (!token || PREVIEW_MODE || !CALLING_ENABLED) {
+      setCallInvitations([]);
+      return;
+    }
+    let active = true;
+    const loadInvitations = async () => {
+      try {
+        const result = await api("/calls/invitations", {}, token);
+        if (active) setCallInvitations((result.items ?? []) as CallInvitation[]);
+      } catch (err) {
+        if (active) setCallError(err instanceof Error ? err.message : "Unable to refresh call invitations.");
+      }
+    };
+    void loadInvitations();
+    const timer = window.setInterval(() => { void loadInvitations(); }, 6000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [token]);
+
+  async function sendCallInvitation(event: FormEvent) {
+    event.preventDefault();
+    if (!CALLING_ENABLED || PREVIEW_MODE || !callTargetId.trim()) return;
+    setCallBusy(true); setCallError(""); setCallMessage("");
+    try {
+      const result = await api("/calls/invitations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ callee_account_id: callTargetId.trim() }),
+      }, token);
+      setCallTargetId("");
+      setCallMessage(`Call invitation sent. Invitation ID: ${result.invitation.id}`);
+      const refreshed = await api("/calls/invitations", {}, token);
+      setCallInvitations((refreshed.items ?? []) as CallInvitation[]);
+    } catch (err) {
+      setCallError(err instanceof Error ? err.message : "Unable to send call invitation.");
+    } finally { setCallBusy(false); }
+  }
+
+  async function answerCallInvitation(invitationId: string, answer: "accept" | "reject") {
+    setCallBusy(true); setCallError(""); setCallMessage("");
+    try {
+      const result = await api(`/calls/invitations/${invitationId}/${answer}`, { method: "POST" }, token);
+      if (answer === "accept") {
+        setCallMessage(`Invitation accepted. Signaling room: ${result.room_id}. Video and audio media are not enabled yet.`);
+      } else {
+        setCallMessage("Call invitation declined.");
+      }
+      const refreshed = await api("/calls/invitations", {}, token);
+      setCallInvitations((refreshed.items ?? []) as CallInvitation[]);
+    } catch (err) {
+      setCallError(err instanceof Error ? err.message : "Unable to respond to the call invitation.");
+    } finally { setCallBusy(false); }
+  }
+
+  async function cancelCallInvitation(invitationId: string) {
+    setCallBusy(true); setCallError(""); setCallMessage("");
+    try {
+      await api(`/calls/invitations/${invitationId}`, { method: "DELETE" }, token);
+      setCallMessage("Call invitation cancelled.");
+      const refreshed = await api("/calls/invitations", {}, token);
+      setCallInvitations((refreshed.items ?? []) as CallInvitation[]);
+    } catch (err) {
+      setCallError(err instanceof Error ? err.message : "Unable to cancel the call invitation.");
+    } finally { setCallBusy(false); }
+  }
+
   async function uploadPhoto(event: FormEvent) {
     event.preventDefault();
     if (!file || !consent) return;
@@ -305,6 +387,48 @@ export default function CustomerPortal() {
         <div className="camera-preview-stage">{cameraStream ? <video ref={cameraVideoRef} autoPlay muted playsInline /> : <div className="camera-empty-state"><span>◉</span><strong>Your camera preview appears here</strong><small>Allow camera permission when your browser asks.</small></div>}</div>
         {cameraError && <div className="portal-error">{cameraError}</div>}
         <div className="camera-controls"><button type="button" className="portal-primary" onClick={startCamera} disabled={!!cameraStream}>Start camera</button><button type="button" className="portal-outline" onClick={captureCameraPhoto} disabled={!cameraStream}>Capture photo</button><button type="button" className="portal-outline" onClick={stopCamera} disabled={!cameraStream}>Stop camera</button></div>
+      </section>
+      <section className="portal-card call-invitations-card">
+        <p className="portal-eyebrow">LIVE CALLING</p>
+        <h2>Call invitations</h2>
+        <p className="portal-muted">Invite another verified SPEEDY LIVE customer. Accepted invitations create a secure signaling room. Camera, microphone, ICE/TURN media connection and recording are still being completed.</p>
+        {PREVIEW_MODE || !CALLING_ENABLED ? (
+          <div className="call-disabled-state">
+            <strong>{PREVIEW_MODE ? "Preview mode — calling controls are disabled." : "Calling controls are not enabled yet."}</strong>
+            <span>{PREVIEW_MODE ? "This public sample workspace cannot create real customer invitations." : "The backend call workflow must be deployed and the VITE_LIVE_CALLING_ENABLED feature flag enabled before customer invitations can be used."}</span>
+          </div>
+        ) : <>
+          <form className="call-invite-form" onSubmit={sendCallInvitation}>
+            <label htmlFor="call-target-id">Recipient customer account ID</label>
+            <input id="call-target-id" value={callTargetId} onChange={event => setCallTargetId(event.target.value)} placeholder="Paste the other customer's account ID" maxLength={80} required />
+            <button className="portal-primary" disabled={callBusy || !callTargetId.trim()}>{callBusy ? "Please wait…" : "Send call invitation"}</button>
+          </form>
+          {callMessage && <div className="portal-message" role="status">{callMessage}</div>}
+          {callError && <div className="portal-error" role="alert">{callError}</div>}
+          <div className="call-invitation-list">
+            <div className="portal-section-title"><div><p className="portal-eyebrow">CALL ACTIVITY</p><h3>Your invitations</h3></div><span>{callInvitations.length} record(s) · refreshes every 6 seconds</span></div>
+            {callInvitations.length === 0 ? <p className="portal-muted">No call invitations yet.</p> : callInvitations.map(invitation => {
+              const incoming = invitation.callee_account_id === account?.id;
+              const otherAccount = incoming ? invitation.caller_account_id : invitation.callee_account_id;
+              return <article className="call-invitation-row" key={invitation.id}>
+                <div className="call-invitation-info">
+                  <strong>{incoming ? "Incoming call invitation" : "Outgoing call invitation"}</strong>
+                  <span>Customer: {otherAccount}</span>
+                  <span>Status: {invitation.status.toUpperCase()} · Expires: {new Date(invitation.expires_at).toLocaleTimeString()}</span>
+                  {invitation.room_id && <span>Signaling room: {invitation.room_id}</span>}
+                </div>
+                <div className="call-invitation-actions">
+                  {invitation.status === "pending" && incoming && <>
+                    <button className="portal-primary" disabled={callBusy} onClick={() => answerCallInvitation(invitation.id, "accept")}>Accept</button>
+                    <button className="portal-delete" disabled={callBusy} onClick={() => answerCallInvitation(invitation.id, "reject")}>Decline</button>
+                  </>}
+                  {invitation.status === "pending" && !incoming && <button className="portal-delete" disabled={callBusy} onClick={() => cancelCallInvitation(invitation.id)}>Cancel invitation</button>}
+                  {invitation.status === "accepted" && <span className="call-room-status">Room created · media not ready</span>}
+                </div>
+              </article>;
+            })}
+          </div>
+        </>}
       </section>
       <section className="portal-card">
         <p className="portal-eyebrow">YOUR SWAP STUDIO</p>
