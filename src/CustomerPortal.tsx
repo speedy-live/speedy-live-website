@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import "./customer-portal.css";
 
 type Account = { id: string; email: string; role: "customer"; is_verified: boolean };
@@ -33,6 +33,10 @@ export default function CustomerPortal() {
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   const [consent, setConsent] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState("");
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [cameraError, setCameraError] = useState("");
+  const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
