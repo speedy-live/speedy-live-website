@@ -52,3 +52,16 @@
 .swap-mode-card-featured .swap-mode-status{border-color:#3b9862;background:#143a2b;color:#9cf2b6}
 .portal-auth-card,.customer-auth-card{border-color:#496b30}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+/* Photo selection and camera studio */
+.studio-preview-frame{display:grid;grid-template-columns:minmax(110px,180px) 1fr;gap:15px;align-items:center;padding:12px;border:1px solid #769d35;border-radius:13px;background:#10251c}
+.studio-preview-frame img{display:block;width:100%;max-height:220px;object-fit:contain;border-radius:9px;background:#07140e}
+.studio-preview-frame strong,.studio-preview-frame span{display:block}.studio-preview-frame strong{color:#e5f6a0;font-size:13px;margin-bottom:6px}.studio-preview-frame span{color:#a9c49b;font-size:11px;line-height:1.55}
+.camera-preview-stage{display:grid;place-items:center;min-height:250px;overflow:hidden;border:1px solid #668b36;border-radius:14px;background:radial-gradient(ellipse at center,#1b3521,#071426 75%)}
+.camera-preview-stage video{display:block;width:100%;max-height:480px;aspect-ratio:16/9;object-fit:contain;background:#050b0a}
+.camera-empty-state{display:grid;justify-items:center;gap:8px;padding:35px 18px;text-align:center;color:#cce88a}
+.camera-empty-state>span{display:grid;place-items:center;width:54px;height:54px;border:1px solid #91bb40;border-radius:50%;font-size:27px;box-shadow:0 0 25px #a9d94335;animation:cameraPulse 2.4s ease-in-out infinite}
+.camera-empty-state strong{font-size:13px}.camera-empty-state small{color:#91ae86;font-size:11px}
+@keyframes cameraPulse{0%,100%{transform:scale(1);box-shadow:0 0 12px #a9d94320}50%{transform:scale(1.07);box-shadow:0 0 28px #a9d94365}}
+.camera-controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+@media(max-width:520px){.studio-preview-frame{grid-template-columns:1fr}.studio-preview-frame img{max-height:260px}.camera-preview-stage{min-height:210px}}
