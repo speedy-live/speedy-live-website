@@ -581,7 +581,7 @@ export default function CustomerPortal() {
       <section className="portal-card call-invitations-card">
         <p className="portal-eyebrow">LIVE CALLING</p>
         <h2>Call invitations</h2>
-        <p className="portal-muted">Invite another verified SPEEDY LIVE customer. Accepted invitations create a secure signaling room. Camera, microphone, ICE/TURN media connection and recording are still being completed.</p>
+        <p className="portal-muted">Invite another verified SPEEDY LIVE customer, then join an accepted room using peer-to-peer WebRTC. No TURN relay or recording service is configured yet, so some networks may not establish a media connection.</p>
         {PREVIEW_MODE || !CALLING_ENABLED ? (
           <div className="call-disabled-state">
             <strong>{PREVIEW_MODE ? "Preview mode — calling controls are disabled." : "Calling controls are not enabled yet."}</strong>
@@ -600,6 +600,18 @@ export default function CustomerPortal() {
           </form>
           {callMessage && <div className="portal-message" role="status">{callMessage}</div>}
           {callError && <div className="portal-error" role="alert">{callError}</div>}
+          {ICE_SERVERS.length === 0 && <div className="portal-config-warning">No STUN/TURN servers are configured. WebRTC may connect on compatible networks, but many mobile and office networks require a TURN relay.</div>}
+          {activeCall && <div className="active-call-panel">
+            <div className="portal-section-title"><div><p className="portal-eyebrow">LIVE SESSION</p><h3>Call in progress</h3></div><span>{callStatus}</span></div>
+            <div className="active-call-videos">
+              <div><video ref={localCallVideoRef} autoPlay muted playsInline /><span>You</span></div>
+              <div><video ref={remoteCallVideoRef} autoPlay playsInline /><span>Other participant</span></div>
+            </div>
+            <div className="call-session-footer">
+              <span>Room {activeCall.roomId.slice(0, 10)}… · {callStatus || "Connecting…"}</span>
+              <button type="button" className="portal-delete" onClick={hangUpCall}>Hang up</button>
+            </div>
+          </div>}
           <div className="call-invitation-list">
             <div className="portal-section-title"><div><p className="portal-eyebrow">CALL ACTIVITY</p><h3>Your invitations</h3></div><span>{callInvitations.length} record(s) · refreshes every 6 seconds</span></div>
             {callInvitations.length === 0 ? <p className="portal-muted">No call invitations yet.</p> : callInvitations.map(invitation => {
@@ -618,7 +630,12 @@ export default function CustomerPortal() {
                     <button className="portal-delete" disabled={callBusy} onClick={() => answerCallInvitation(invitation.id, "reject")}>Decline</button>
                   </>}
                   {invitation.status === "pending" && !incoming && <button className="portal-delete" disabled={callBusy} onClick={() => cancelCallInvitation(invitation.id)}>Cancel invitation</button>}
-                  {invitation.status === "accepted" && <span className="call-room-status">Room created · media not ready</span>}
+                  {invitation.status === "accepted" && invitation.room_status === "active" && invitation.room_id && <>
+                    {activeCall?.invitationId === invitation.id
+                      ? <span className="call-room-status">Call open</span>
+                      : <button className="portal-primary" disabled={callBusy || !!activeCall} onClick={() => joinCall(invitation)}>Join call</button>}
+                  </>}
+                  {invitation.status === "accepted" && invitation.room_status !== "active" && <span className="call-room-status">Call room {invitation.room_status ?? "unavailable"}</span>}
                 </div>
               </article>;
             })}
