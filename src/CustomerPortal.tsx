@@ -14,13 +14,21 @@ type CallInvitation = {
   expires_at: string;
   room_id?: string | null;
   room_expires_at?: string | null;
+  room_status?: "active" | "ended" | "expired" | null;
 };
+type ActiveCall = { invitationId: string; roomId: string; peerAccountId: string; isCaller: boolean };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");
 
 // Public staging preview: uses a local demo identity only. No customer API or private data is accessed.
 const PREVIEW_MODE = true;
 const CALLING_ENABLED = import.meta.env.VITE_LIVE_CALLING_ENABLED === "true";
+const ICE_SERVERS: RTCIceServer[] = (() => {
+  try {
+    const parsed = JSON.parse(import.meta.env.VITE_ICE_SERVERS_JSON ?? "[]");
+    return Array.isArray(parsed) ? parsed as RTCIceServer[] : [];
+  } catch { return []; }
+})();
 
 async function api(path: string, init: RequestInit = {}, token?: string) {
   if (!API_BASE) throw new Error("The staging API address has not been configured yet.");
@@ -58,6 +66,16 @@ export default function CustomerPortal() {
   const [callBusy, setCallBusy] = useState(false);
   const [callMessage, setCallMessage] = useState("");
   const [callError, setCallError] = useState("");
+  const [activeCall, setActiveCall] = useState<ActiveCall | null>(null);
+  const [callStatus, setCallStatus] = useState("");
+  const [localCallStream, setLocalCallStream] = useState<MediaStream | null>(null);
+  const [remoteCallStream, setRemoteCallStream] = useState<MediaStream | null>(null);
+  const callSocketRef = useRef<WebSocket | null>(null);
+  const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
+  const localCallStreamRef = useRef<MediaStream | null>(null);
+  const activeCallRef = useRef<ActiveCall | null>(null);
+  const localCallVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteCallVideoRef = useRef<HTMLVideoElement | null>(null);
 
   function fail(err: unknown) {
     setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -210,6 +228,20 @@ export default function CustomerPortal() {
   }, [token, assets]);
 
   useEffect(() => {
+    if (localCallVideoRef.current) localCallVideoRef.current.srcObject = localCallStream;
+  }, [localCallStream]);
+
+  useEffect(() => {
+    if (remoteCallVideoRef.current) remoteCallVideoRef.current.srcObject = remoteCallStream;
+  }, [remoteCallStream]);
+
+  useEffect(() => () => {
+    callSocketRef.current?.close();
+    peerConnectionRef.current?.close();
+    localCallStreamRef.current?.getTracks().forEach(track => track.stop());
+  }, []);
+
+  useEffect(() => {
     if (!token || PREVIEW_MODE || !CALLING_ENABLED) {
       setCallInvitations([]);
       return;
@@ -227,6 +259,155 @@ export default function CustomerPortal() {
     const timer = window.setInterval(() => { void loadInvitations(); }, 6000);
     return () => { active = false; window.clearInterval(timer); };
   }, [token]);
+
+  function finishCall(sendHangup: boolean, status = "Call ended.") {
+    const call = activeCallRef.current;
+    const socket = callSocketRef.current;
+    if (sendHangup && call && socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: "hangup", to: call.peerAccountId, payload: {} }));
+    }
+    callSocketRef.current = null;
+    peerConnectionRef.current?.close();
+    peerConnectionRef.current = null;
+    localCallStreamRef.current?.getTracks().forEach(track => track.stop());
+    localCallStreamRef.current = null;
+    socket?.close();
+    activeCallRef.current = null;
+    setActiveCall(null);
+    setLocalCallStream(null);
+    setRemoteCallStream(null);
+    setCallStatus(status);
+    void api("/calls/invitations", {}, token)
+      .then(result => setCallInvitations((result.items ?? []) as CallInvitation[]))
+      .catch(() => undefined);
+  }
+
+  async function joinCall(invitation: CallInvitation) {
+    if (!CALLING_ENABLED || PREVIEW_MODE || !token || !invitation.room_id || activeCallRef.current) return;
+    const isCaller = invitation.caller_account_id === account?.id;
+    const peerAccountId = isCaller ? invitation.callee_account_id : invitation.caller_account_id;
+    const active: ActiveCall = {
+      invitationId: invitation.id,
+      roomId: invitation.room_id,
+      peerAccountId,
+      isCaller,
+    };
+    setCallBusy(true); setCallError(""); setCallMessage(""); setCallStatus("Requesting camera and microphone permission…");
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Camera and microphone access requires HTTPS and a supported browser.");
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      localCallStreamRef.current = stream;
+      setLocalCallStream(stream);
+      activeCallRef.current = active;
+      setActiveCall(active);
+
+      const peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      peerConnectionRef.current = peer;
+      stream.getTracks().forEach(track => peer.addTrack(track, stream));
+      peer.ontrack = event => {
+        if (event.streams[0]) setRemoteCallStream(event.streams[0]);
+      };
+      peer.onconnectionstatechange = () => {
+        if (peer.connectionState === "connected") setCallStatus("Video and audio connected.");
+        else if (peer.connectionState === "failed") {
+          setCallStatus("Media connection failed. This network may require a TURN relay.");
+        } else if (peer.connectionState === "disconnected") {
+          setCallStatus("Media connection interrupted. Waiting for the network…");
+        }
+      };
+
+      const ticketData = await api(`/calls/rooms/${invitation.room_id}/ticket`, {}, token);
+      const socketUrl = new URL(ticketData.websocket_path, API_BASE);
+      socketUrl.protocol = socketUrl.protocol === "https:" ? "wss:" : "ws:";
+      const socket = new WebSocket(socketUrl.toString());
+      callSocketRef.current = socket;
+      let signalingReady = false;
+      const pendingLocalCandidates: RTCIceCandidateInit[] = [];
+      const pendingRemoteCandidates: RTCIceCandidateInit[] = [];
+      const sendSignal = (type: "offer" | "answer" | "ice" | "hangup", payload: Record<string, unknown>) => {
+        const message = { type, to: peerAccountId, payload };
+        if (!signalingReady || socket.readyState !== WebSocket.OPEN) {
+          if (type === "ice" && payload.candidate) pendingLocalCandidates.push(payload.candidate as RTCIceCandidateInit);
+          return;
+        }
+        socket.send(JSON.stringify(message));
+      };
+      const flushRemoteCandidates = async () => {
+        while (pendingRemoteCandidates.length && peer.remoteDescription) {
+          const candidate = pendingRemoteCandidates.shift();
+          if (candidate) await peer.addIceCandidate(new RTCIceCandidate(candidate));
+        }
+      };
+      peer.onicecandidate = event => {
+        if (event.candidate) sendSignal("ice", { candidate: event.candidate.toJSON() });
+      };
+
+      socket.onopen = () => {
+        socket.send(JSON.stringify(ticketData.auth_message));
+      };
+      socket.onmessage = async event => {
+        try {
+          const signal = JSON.parse(String(event.data));
+          if (signal.type === "auth_required") return;
+          if (signal.type === "ready") {
+            signalingReady = true;
+            setCallStatus("Secure signaling connected. Negotiating media…");
+            if (isCaller) {
+              const offer = await peer.createOffer();
+              await peer.setLocalDescription(offer);
+              sendSignal("offer", { sdp: peer.localDescription });
+            }
+            while (pendingLocalCandidates.length) {
+              const candidate = pendingLocalCandidates.shift();
+              if (candidate) socket.send(JSON.stringify({ type: "ice", to: peerAccountId, payload: { candidate } }));
+            }
+            return;
+          }
+          if (signal.type === "offer" && signal.from === peerAccountId) {
+            await peer.setRemoteDescription(new RTCSessionDescription(signal.payload.sdp));
+            await flushRemoteCandidates();
+            const answer = await peer.createAnswer();
+            await peer.setLocalDescription(answer);
+            sendSignal("answer", { sdp: peer.localDescription });
+            return;
+          }
+          if (signal.type === "answer" && signal.from === peerAccountId) {
+            await peer.setRemoteDescription(new RTCSessionDescription(signal.payload.sdp));
+            await flushRemoteCandidates();
+            return;
+          }
+          if (signal.type === "ice" && signal.from === peerAccountId) {
+            const candidate = signal.payload?.candidate as RTCIceCandidateInit | undefined;
+            if (candidate) {
+              if (peer.remoteDescription) await peer.addIceCandidate(new RTCIceCandidate(candidate));
+              else pendingRemoteCandidates.push(candidate);
+            }
+            return;
+          }
+          if (signal.type === "hangup") finishCall(false, "The other customer ended the call.");
+        } catch (err) {
+          setCallError(err instanceof Error ? err.message : "Unable to process the live call signal.");
+          finishCall(false, "Call closed because signaling failed.");
+        }
+      };
+      socket.onerror = () => setCallError("The secure call signaling connection encountered an error.");
+      socket.onclose = () => {
+        if (callSocketRef.current === socket) finishCall(false, "Call signaling disconnected.");
+      };
+      setCallStatus(ICE_SERVERS.length
+        ? "Opening secure call connection…"
+        : "Signaling is starting. No STUN/TURN servers are configured; media may only connect on compatible networks.");
+    } catch (err) {
+      finishCall(false, "Call could not be started.");
+      setCallError(err instanceof Error ? err.message : "Unable to start the live call.");
+    } finally { setCallBusy(false); }
+  }
+
+  function hangUpCall() {
+    finishCall(true, "You ended the call.");
+  }
 
   async function copyCustomerAccountId() {
     try {
