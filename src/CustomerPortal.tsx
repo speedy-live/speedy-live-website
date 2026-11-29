@@ -352,6 +352,12 @@ export default function CustomerPortal() {
         try {
           const signal = JSON.parse(String(event.data));
           if (signal.type === "auth_required") return;
+          if (signal.type === "error") {
+            setCallError(signal.code === "peer_offline_queue_full"
+              ? "The other participant has not joined and the signaling queue is full. Ask them to join, then retry."
+              : "The signaling service reported a call error.");
+            return;
+          }
           if (signal.type === "ready") {
             signalingReady = true;
             setCallStatus("Secure signaling connected. Negotiating media…");
