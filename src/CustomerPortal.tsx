@@ -72,6 +72,25 @@ export default function CustomerPortal() {
     setCameraStream(null);
   }
 
+  function captureCameraPhoto() {
+    const video = cameraVideoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      setCameraError("Wait until the camera preview is ready, then capture your photo.");
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) { setCameraError("Unable to capture a photo in this browser."); return; }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(blob => {
+      if (!blob) { setCameraError("Camera photo capture failed. Please try again."); return; }
+      selectLocalPhoto(new File([blob], `speedy-live-camera-${Date.now()}.jpg`, { type: "image/jpeg" }));
+      setMessage("Camera photo captured. Review the preview before any upload.");
+    }, "image/jpeg", 0.92);
+  }
+
   useEffect(() => {
     if (cameraVideoRef.current && cameraStream) cameraVideoRef.current.srcObject = cameraStream;
   }, [cameraStream]);
@@ -285,7 +304,7 @@ export default function CustomerPortal() {
         <p className="portal-muted">Open your device camera and see the live feed here. This is a camera preview only; AI face transformation is not connected yet.</p>
         <div className="camera-preview-stage">{cameraStream ? <video ref={cameraVideoRef} autoPlay muted playsInline /> : <div className="camera-empty-state"><span>◉</span><strong>Your camera preview appears here</strong><small>Allow camera permission when your browser asks.</small></div>}</div>
         {cameraError && <div className="portal-error">{cameraError}</div>}
-        <div className="camera-controls"><button type="button" className="portal-primary" onClick={startCamera} disabled={!!cameraStream}>Start camera</button><button type="button" className="portal-outline" onClick={stopCamera} disabled={!cameraStream}>Stop camera</button></div>
+        <div className="camera-controls"><button type="button" className="portal-primary" onClick={startCamera} disabled={!!cameraStream}>Start camera</button><button type="button" className="portal-outline" onClick={captureCameraPhoto} disabled={!cameraStream}>Capture photo</button><button type="button" className="portal-outline" onClick={stopCamera} disabled={!cameraStream}>Stop camera</button></div>
       </section>
       <section className="portal-card">
         <p className="portal-eyebrow">YOUR SWAP STUDIO</p>
