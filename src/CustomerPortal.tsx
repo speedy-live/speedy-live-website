@@ -250,6 +250,10 @@ export default function CustomerPortal() {
   }, [remoteCallStream]);
 
   useEffect(() => () => {
+    if (localRecordingUrl) URL.revokeObjectURL(localRecordingUrl);
+  }, [localRecordingUrl]);
+
+  useEffect(() => () => {
     callSocketRef.current?.close();
     peerConnectionRef.current?.close();
     localCallStreamRef.current?.getTracks().forEach(track => track.stop());
@@ -849,6 +853,9 @@ export default function CustomerPortal() {
               </div>
               <small>Your saved preference: {recordingConsent[activeCall.roomId] === true ? "Consent given" : recordingConsent[activeCall.roomId] === false ? "Consent declined" : "Not set"}</small>
             </div>
+          </div>}
+          {localRecordingUrl && !activeCall && <div className="portal-message" role="status">
+            Your local call recording is ready. <a href={localRecordingUrl} download="speedy-live-call-recording.webm">Download recording</a>
           </div>}
           <div className="call-invitation-list">
             <div className="portal-section-title"><div><p className="portal-eyebrow">CALL ACTIVITY</p><h3>Your invitations</h3></div><span>{callInvitations.length} record(s) · refreshes every 6 seconds</span></div>
