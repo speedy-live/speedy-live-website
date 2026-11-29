@@ -37,6 +37,10 @@ export default function CustomerPortal() {
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState("");
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState("");
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [cameraError, setCameraError] = useState("");
+  const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -46,6 +50,43 @@ export default function CustomerPortal() {
   function fail(err: unknown) {
     setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
   }
+
+  function selectLocalPhoto(selected: File | null) {
+    setFile(selected);
+    setLocalPreviewUrl(current => {
+      if (current) URL.revokeObjectURL(current);
+      return selected ? URL.createObjectURL(selected) : "";
+    });
+    setError("");
+  }
+
+  async function startCamera() {
+    setCameraError("");
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access requires HTTPS and a supported browser.");
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+      setCameraStream(stream);
+    } catch (err) {
+      setCameraError(err instanceof Error ? err.message : "Camera access failed. Check your browser permission.");
+    }
+  }
+
+  function stopCamera() {
+    cameraStream?.getTracks().forEach(track => track.stop());
+    setCameraStream(null);
+  }
+
+  useEffect(() => {
+    if (cameraVideoRef.current && cameraStream) cameraVideoRef.current.srcObject = cameraStream;
+  }, [cameraStream]);
+
+  useEffect(() => () => {
+    cameraStream?.getTracks().forEach(track => track.stop());
+  }, [cameraStream]);
+
+  useEffect(() => () => {
+    if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+  }, [localPreviewUrl]);
 
   useEffect(() => {
     let active = true;
@@ -236,11 +277,19 @@ export default function CustomerPortal() {
         <p className="portal-muted">Upload a photo you own or have permission to use. It is not used to train AI models.</p>
         <form className="portal-upload" onSubmit={uploadPhoto}>
           <label className="portal-file-label" htmlFor="customer-photo-file">Choose a photo</label>
-          <input id="customer-photo-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setFile(e.target.files?.[0] ?? null)} />
+          <input id="customer-photo-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => selectLocalPhoto(e.target.files?.[0] ?? null)} />
           {file && <span className="portal-muted">Selected: {file.name}</span>}
+          {localPreviewUrl && <div className="studio-preview-frame"><img src={localPreviewUrl} alt="Selected photo preview" /><div><strong>Photo preview</strong><span>This image is previewed locally on your device. It has not been uploaded.</span></div></div>}
           <label className="portal-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> I consent to storing this photo privately so I can request animation processing. I understand it will not be used for model training.</label>
           <button className="portal-primary" disabled={PREVIEW_MODE || busy || !file || !consent}>{busy ? "Please wait…" : "Upload photo securely"}</button>
         </form>
+      </section>
+      <section className="portal-card camera-studio-card">
+        <p className="portal-eyebrow">LIVE CAMERA STUDIO</p><h2>Live camera preview</h2>
+        <p className="portal-muted">Open your device camera and see the live feed here. This is a camera preview only; AI face transformation is not connected yet.</p>
+        <div className="camera-preview-stage">{cameraStream ? <video ref={cameraVideoRef} autoPlay muted playsInline /> : <div className="camera-empty-state"><span>◉</span><strong>Your camera preview appears here</strong><small>Allow camera permission when your browser asks.</small></div>}</div>
+        {cameraError && <div className="portal-error">{cameraError}</div>}
+        <div className="camera-controls"><button type="button" className="portal-primary" onClick={startCamera} disabled={!!cameraStream}>Start camera</button><button type="button" className="portal-outline" onClick={stopCamera} disabled={!cameraStream}>Stop camera</button></div>
       </section>
       <section className="portal-card">
         <p className="portal-eyebrow">YOUR SWAP STUDIO</p>
