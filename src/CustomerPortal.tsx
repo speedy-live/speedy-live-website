@@ -6,7 +6,7 @@ type Media = { id: string; original_filename: string; mime_type: string; byte_si
 type Identity = { identity_id: string; created_at: string; photo_count: number; requested_modes: string[]; engine_status: string };
 type AuthMode = "login" | "register" | "verify";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");\n\n// Public staging preview: uses a local demo identity only. No customer API or private data is accessed.\nconst PREVIEW_MODE = true;
 
 async function api(path: string, init: RequestInit = {}, token?: string) {
   if (!API_BASE) throw new Error("The staging API address has not been configured yet.");
@@ -24,7 +24,7 @@ export default function CustomerPortal() {
   const [password, setPassword] = useState("");
   const [verificationToken, setVerificationToken] = useState("");
   const [token, setToken] = useState("");
-  const [account, setAccount] = useState<Account | null>(null);
+  const [account, setAccount] = useState<Account | null>(PREVIEW_MODE ? { id: "staging-preview", email: "Preview workspace (sample only)", role: "customer", is_verified: true } : null);
   const [assets, setAssets] = useState<Media[]>([]);
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
@@ -219,8 +219,8 @@ export default function CustomerPortal() {
 
   if (account) {
     return <main className="customer-portal">
-      <div className="portal-header"><div className="portal-brand"><span>S</span><div>SPEEDY LIVE<small>CUSTOMER SPACE</small></div></div><button className="portal-outline" onClick={logout}>Sign out</button></div>
-      <section className="portal-hero"><p className="portal-eyebrow">YOUR PRIVATE WORKSPACE</p><h1>Welcome back.</h1><p>Signed in as {account.email}. Your photos are private to your account.</p><div className="portal-status">● Customer account verified</div></section>
+      <div className="portal-header"><div className="portal-brand"><span>S</span><div>SPEEDY LIVE<small>CUSTOMER SPACE</small></div></div><button className="portal-outline" onClick={logout} disabled={PREVIEW_MODE}>{PREVIEW_MODE ? "Preview mode" : "Sign out"}</button></div>
+      <section className="portal-hero"><p className="portal-eyebrow">{PREVIEW_MODE ? "STAGING DEMONSTRATION" : "YOUR PRIVATE WORKSPACE"}</p><h1>{PREVIEW_MODE ? "Explore the workspace." : "Welcome back."}</h1><p>{PREVIEW_MODE ? "This is a public visual preview using sample-only content. It is not a customer account and does not connect to private customer records." : `Signed in as ${account.email}. Your photos are private to your account.`}</p><div className="portal-status">{PREVIEW_MODE ? "● Public preview · sample content only" : "● Customer account verified"}</div></section>\n      {PREVIEW_MODE && <div className="portal-preview-notice">PREVIEW ONLY — uploads, identity preparation, deletion and processing are disabled. Secure single sign-on with Speedy.net.ng will replace this preview before customer launch.</div>}
       {message && <div className="portal-message">{message}</div>}
       {error && <div className="portal-error">{error}</div>}
       <section className="portal-card">
@@ -231,7 +231,7 @@ export default function CustomerPortal() {
           <input id="customer-photo-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setFile(e.target.files?.[0] ?? null)} />
           {file && <span className="portal-muted">Selected: {file.name}</span>}
           <label className="portal-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> I consent to storing this photo privately so I can request animation processing. I understand it will not be used for model training.</label>
-          <button className="portal-primary" disabled={busy || !file || !consent}>{busy ? "Please wait…" : "Upload photo securely"}</button>
+          <button className="portal-primary" disabled={PREVIEW_MODE || busy || !file || !consent}>{busy ? "Please wait…" : "Upload photo securely"}</button>
         </form>
       </section>
       <section className="portal-card">
@@ -247,14 +247,14 @@ export default function CustomerPortal() {
           <article className="swap-mode-card swap-mode-card-featured"><span className="swap-mode-icon">✦</span><h3>Full Swap</h3><p>Combine face, body, appearance and movement in one complete swap.</p><span className="swap-mode-status">IN DEVELOPMENT</span></article>
         </div>
         <p className="portal-muted">No mode currently generates a finished swap. This status is controlled by the backend engine qualification checks, not by a visual demo.</p>
-        <label className="portal-consent"><input type="checkbox" checked={identityConsent} onChange={e => setIdentityConsent(e.target.checked)} /> I explicitly authorize preparing my selected photograph as my identity for Photo Swap, Face Swap, Body Swap, Movement Swap and Full Swap. I understand this does not start animation or train a model.</label>
+        <label className="portal-consent"><input type="checkbox" disabled={PREVIEW_MODE} checked={identityConsent} onChange={e => setIdentityConsent(e.target.checked)} /> I explicitly authorize preparing my selected photograph as my identity for Photo Swap, Face Swap, Body Swap, Movement Swap and Full Swap. I understand this does not start animation or train a model.</label>
         <div className="portal-section-title"><div><p className="portal-eyebrow">REGISTERED IDENTITIES</p><h3>Your prepared photo identities</h3></div><span>{identities.length} identity(s)</span></div>
-        {identities.length === 0 ? <p className="portal-muted">No identities prepared yet. Choose a saved photo below after granting consent.</p> : <div className="portal-gallery">{identities.map(identity => <article className="portal-photo" key={identity.identity_id}><div className="portal-photo-info"><strong>Identity {identity.identity_id.slice(0, 8)}</strong><span>{identity.photo_count} photo(s) · {identity.requested_modes.join(", ")} · {identity.engine_status}</span><button className="portal-delete" disabled={busy} onClick={() => deleteIdentity(identity.identity_id)}>Delete identity</button></div></article>)}</div>}
+        {identities.length === 0 ? <p className="portal-muted">No identities prepared yet. Choose a saved photo below after granting consent.</p> : <div className="portal-gallery">{identities.map(identity => <article className="portal-photo" key={identity.identity_id}><div className="portal-photo-info"><strong>Identity {identity.identity_id.slice(0, 8)}</strong><span>{identity.photo_count} photo(s) · {identity.requested_modes.join(", ")} · {identity.engine_status}</span><button className="portal-delete" disabled={PREVIEW_MODE || busy} onClick={() => deleteIdentity(identity.identity_id)}>Delete identity</button></div></article>)}</div>}
       </section>
       <section className="portal-card"><div className="portal-section-title"><div><p className="portal-eyebrow">YOUR LIBRARY</p><h2>Saved photos</h2></div><span>{assets.length} photo(s)</span></div>
-        {assets.length === 0 ? <p className="portal-muted">No photos uploaded yet.</p> : <div className="portal-gallery">{assets.map(asset => <article className="portal-photo" key={asset.id}>{imageUrls[asset.id] ? <img src={imageUrls[asset.id]} alt="Your private upload" /> : <div className="portal-photo-placeholder">Private photo</div>}<div className="portal-photo-info"><strong>{asset.original_filename}</strong><span>{Math.ceil(asset.byte_size / 1024)} KB · {asset.consent_active ? "Consent active" : "Consent withdrawn"}</span><button className="portal-primary" disabled={busy || !identityConsent || !asset.consent_active} onClick={() => prepareIdentity(asset)}>Prepare swap identity</button><button className="portal-delete" disabled={busy} onClick={() => deletePhoto(asset.id)}>Delete photo</button></div></article>)}</div>}
+        {assets.length === 0 ? <p className="portal-muted">No photos uploaded yet.</p> : <div className="portal-gallery">{assets.map(asset => <article className="portal-photo" key={asset.id}>{imageUrls[asset.id] ? <img src={imageUrls[asset.id]} alt="Your private upload" /> : <div className="portal-photo-placeholder">Private photo</div>}<div className="portal-photo-info"><strong>{asset.original_filename}</strong><span>{Math.ceil(asset.byte_size / 1024)} KB · {asset.consent_active ? "Consent active" : "Consent withdrawn"}</span><button className="portal-primary" disabled={PREVIEW_MODE || busy || !identityConsent || !asset.consent_active} onClick={() => prepareIdentity(asset)}>Prepare swap identity</button><button className="portal-delete" disabled={PREVIEW_MODE || busy} onClick={() => deletePhoto(asset.id)}>Delete photo</button></div></article>)}</div>}
       </section>
-      <p className="portal-footnote">STAGING SERVICE · Photo animation, live calling and recording are not yet available.</p>
+      <p className="portal-footnote">{PREVIEW_MODE ? "PUBLIC STAGING PREVIEW · SAMPLE CONTENT ONLY · CUSTOMER AUTHENTICATION NOT YET CONNECTED" : "STAGING SERVICE · Photo animation, live calling and recording are not yet available."}</p>
     </main>;
   }
 
