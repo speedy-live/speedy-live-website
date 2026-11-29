@@ -6,7 +6,10 @@ type Media = { id: string; original_filename: string; mime_type: string; byte_si
 type Identity = { identity_id: string; created_at: string; photo_count: number; requested_modes: string[]; engine_status: string };
 type AuthMode = "login" | "register" | "verify";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");\n\n// Public staging preview: uses a local demo identity only. No customer API or private data is accessed.\nconst PREVIEW_MODE = true;
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");
+
+// Public staging preview: uses a local demo identity only. No customer API or private data is accessed.
+const PREVIEW_MODE = true;
 
 async function api(path: string, init: RequestInit = {}, token?: string) {
   if (!API_BASE) throw new Error("The staging API address has not been configured yet.");
@@ -220,7 +223,8 @@ export default function CustomerPortal() {
   if (account) {
     return <main className="customer-portal">
       <div className="portal-header"><div className="portal-brand"><span>S</span><div>SPEEDY LIVE<small>CUSTOMER SPACE</small></div></div><button className="portal-outline" onClick={logout} disabled={PREVIEW_MODE}>{PREVIEW_MODE ? "Preview mode" : "Sign out"}</button></div>
-      <section className="portal-hero"><p className="portal-eyebrow">{PREVIEW_MODE ? "STAGING DEMONSTRATION" : "YOUR PRIVATE WORKSPACE"}</p><h1>{PREVIEW_MODE ? "Explore the workspace." : "Welcome back."}</h1><p>{PREVIEW_MODE ? "This is a public visual preview using sample-only content. It is not a customer account and does not connect to private customer records." : `Signed in as ${account.email}. Your photos are private to your account.`}</p><div className="portal-status">{PREVIEW_MODE ? "● Public preview · sample content only" : "● Customer account verified"}</div></section>\n      {PREVIEW_MODE && <div className="portal-preview-notice">PREVIEW ONLY — uploads, identity preparation, deletion and processing are disabled. Secure single sign-on with Speedy.net.ng will replace this preview before customer launch.</div>}
+      <section className="portal-hero"><p className="portal-eyebrow">{PREVIEW_MODE ? "STAGING DEMONSTRATION" : "YOUR PRIVATE WORKSPACE"}</p><h1>{PREVIEW_MODE ? "Explore the workspace." : "Welcome back."}</h1><p>{PREVIEW_MODE ? "This is a public visual preview using sample-only content. It is not a customer account and does not connect to private customer records." : `Signed in as ${account.email}. Your photos are private to your account.`}</p><div className="portal-status">{PREVIEW_MODE ? "● Public preview · sample content only" : "● Customer account verified"}</div></section>
+      {PREVIEW_MODE && <div className="portal-preview-notice">PREVIEW ONLY — uploads, identity preparation, deletion and processing are disabled. Secure single sign-on with Speedy.net.ng will replace this preview before customer launch.</div>}
       {message && <div className="portal-message">{message}</div>}
       {error && <div className="portal-error">{error}</div>}
       <section className="portal-card">
