@@ -96,3 +96,7 @@
 .call-invitation-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .call-room-status{color:#cce98b;font-size:10px;font-weight:700}
 @media(max-width:620px){.call-invitation-row{align-items:flex-start;flex-direction:column}.call-invitation-actions{width:100%}.call-invitation-actions button{flex:1}}
+
+.call-account-id{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:16px 0;padding:11px 13px;border:1px solid #496d32;border-radius:10px;background:#0b1d17}
+.call-account-id span{color:#cfe79b;font-size:10px;font-weight:700}
+.call-account-id code{flex:1;min-width:180px;overflow-wrap:anywhere;color:#eaf5c5;font-size:10px}
