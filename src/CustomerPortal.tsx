@@ -896,7 +896,7 @@ export default function CustomerPortal() {
                   <span>Other participant: {item.peer_account_id}</span>
                   <span>Started: {item.started_at ? new Date(item.started_at).toLocaleString() : new Date(item.created_at).toLocaleString()}</span>
                   <span>{item.ended_at ? `Ended: ${new Date(item.ended_at).toLocaleString()}` : item.status === "active" ? "Still active" : "End time not recorded"}</span>
-                  <span>Recording consent responses: {item.recording_consent_count}/2 · Recording unavailable</span>
+                  <span>Local recording consent: {item.recording_consent_count}/2 · Files stay on participants’ devices</span>
                 </div>
                 <span className="call-room-status">{item.status.toUpperCase()}</span>
               </article>
