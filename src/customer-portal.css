@@ -109,3 +109,10 @@
 .call-session-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:13px}
 .call-session-footer>span{color:#adc89a;font-size:10px;line-height:1.5}
 @media(max-width:560px){.active-call-videos{grid-template-columns:1fr}.active-call-videos video{min-height:190px}.call-session-footer{align-items:flex-start;flex-direction:column}}
+
+
+.call-recording-consent{display:grid;gap:9px;margin-top:14px;padding:14px;border:1px solid #789b35;border-radius:11px;background:#1a2a19}
+.call-recording-consent strong{color:#e6f4a6;font-size:12px}
+.call-recording-consent span,.call-recording-consent small{color:#b5c99b;font-size:10px;line-height:1.6}
+.call-recording-consent .call-invitation-actions{margin-top:3px}
+.call-recording-consent button{font-size:10px}
