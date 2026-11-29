@@ -316,6 +316,15 @@ export default function CustomerPortal() {
       setLocalCallStream(stream);
       activeCallRef.current = active;
       setActiveCall(active);
+      try {
+        const consentState = await api(`/calls/rooms/${invitation.room_id}/recording-consent`, {}, token);
+        const ownConsent = consentState.participants?.[account?.id ?? ""];
+        if (typeof ownConsent === "boolean") {
+          setRecordingConsent(current => ({ ...current, [invitation.room_id!]: ownConsent }));
+        }
+      } catch {
+        setRecordingConsent(current => ({ ...current, [invitation.room_id!]: false }));
+      }
 
       const iceConfig = await api("/calls/ice-config", {}, token);
       const iceServers = Array.isArray(iceConfig.ice_servers) ? iceConfig.ice_servers as RTCIceServer[] : [];
