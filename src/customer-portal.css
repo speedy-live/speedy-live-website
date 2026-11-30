@@ -78,3 +78,41 @@
 @keyframes cameraPulse{0%,100%{transform:scale(1);box-shadow:0 0 12px #a9d94320}50%{transform:scale(1.07);box-shadow:0 0 28px #a9d94365}}
 .camera-controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 @media(max-width:520px){.studio-preview-frame{grid-template-columns:1fr}.studio-preview-frame img{max-height:260px}.camera-preview-stage{min-height:210px}}
+
+
+/* Customer call invitation controls — media remains explicitly gated */
+.call-invitations-card{border-color:#789b35;background:linear-gradient(145deg,#172d1d,#0a1a2a 72%)}
+.call-disabled-state{display:grid;gap:7px;margin-top:16px;padding:15px;border:1px solid #8a9f3b;border-radius:11px;background:#263218;color:#e8f6a8;font-size:12px}
+.call-disabled-state span{color:#b8c99a;font-size:11px;line-height:1.6}
+.call-invite-form{display:grid;gap:10px;max-width:620px;margin:18px 0;padding:15px;border:1px solid #496d32;border-radius:12px;background:#0b1d17}
+.call-invite-form label{color:#d9ed9a;font-size:11px;font-weight:700}
+.call-invite-form input{width:100%;min-height:43px;padding:0 12px;border:1px solid #52743b;border-radius:8px;background:#07150f;color:#f4f8e9;outline:none}
+.call-invite-form input:focus{border-color:#c6e94b;box-shadow:0 0 0 3px #c6e94b20}
+.call-invitation-list{margin-top:22px}
+.call-invitation-row{display:flex;justify-content:space-between;align-items:center;gap:15px;margin:10px 0;padding:14px;border:1px solid #3f6032;border-radius:11px;background:#0b1d1a}
+.call-invitation-info{display:grid;gap:5px;min-width:0}
+.call-invitation-info strong{color:#e5f5a6;font-size:12px}
+.call-invitation-info span{overflow-wrap:anywhere;color:#a9bd9b;font-size:10px;line-height:1.5}
+.call-invitation-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.call-room-status{color:#cce98b;font-size:10px;font-weight:700}
+@media(max-width:620px){.call-invitation-row{align-items:flex-start;flex-direction:column}.call-invitation-actions{width:100%}.call-invitation-actions button{flex:1}}
+
+.call-account-id{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:16px 0;padding:11px 13px;border:1px solid #496d32;border-radius:10px;background:#0b1d17}
+.call-account-id span{color:#cfe79b;font-size:10px;font-weight:700}
+.call-account-id code{flex:1;min-width:180px;overflow-wrap:anywhere;color:#eaf5c5;font-size:10px}
+
+.active-call-panel{margin:18px 0;padding:15px;border:1px solid #8fb33d;border-radius:13px;background:linear-gradient(145deg,#172d1d,#0b1d17)}
+.active-call-videos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.active-call-videos>div{display:grid;gap:7px;min-width:0}
+.active-call-videos video{display:block;width:100%;min-height:150px;max-height:340px;aspect-ratio:16/9;object-fit:contain;border:1px solid #5d8037;border-radius:10px;background:#020907}
+.active-call-videos span{color:#d5ed9b;font-size:10px;font-weight:700}
+.call-session-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:13px}
+.call-session-footer>span{color:#adc89a;font-size:10px;line-height:1.5}
+@media(max-width:560px){.active-call-videos{grid-template-columns:1fr}.active-call-videos video{min-height:190px}.call-session-footer{align-items:flex-start;flex-direction:column}}
+
+
+.call-recording-consent{display:grid;gap:9px;margin-top:14px;padding:14px;border:1px solid #789b35;border-radius:11px;background:#1a2a19}
+.call-recording-consent strong{color:#e6f4a6;font-size:12px}
+.call-recording-consent span,.call-recording-consent small{color:#b5c99b;font-size:10px;line-height:1.6}
+.call-recording-consent .call-invitation-actions{margin-top:3px}
+.call-recording-consent button{font-size:10px}
