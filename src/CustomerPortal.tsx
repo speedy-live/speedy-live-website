@@ -880,6 +880,14 @@ export default function CustomerPortal() {
     setPassword(""); setMessage("You have signed out.");
   }
 
+  function modeQualification(modeName: ProcessingJob["mode"]): string {
+    if (!engineCapabilities) return "STATUS UNAVAILABLE";
+    const supported = engineCapabilities.supported_modes;
+    return Array.isArray(supported) && supported.includes(modeName) && engineCapabilities.qualified === true
+      ? "QUALIFIED"
+      : "IN DEVELOPMENT";
+  }
+
   if (account) {
     return <main className="customer-portal">
       <div className="portal-header"><div className="portal-brand"><span>S</span><div>SPEEDY LIVE<small>CUSTOMER SPACE</small></div></div><button className="portal-outline" onClick={logout} disabled={PREVIEW_MODE}>{PREVIEW_MODE ? "Preview mode" : "Sign out"}</button></div>
@@ -1011,11 +1019,11 @@ export default function CustomerPortal() {
         <p className="portal-muted">All five modes belong here in Customer Space. They are shown separately so you can see what each mode is designed to do. Processing stays locked until its real inference model passes testing.</p>
         <div className="portal-message" role="status">{engineCapabilities ? `Engine status: ${String(engineCapabilities.status ?? "unknown")} · Available: ${String(engineCapabilities.available ?? false)} · Qualified: ${String(engineCapabilities.qualified ?? false)}` : "Engine capability status is currently unavailable."}</div>
         <div className="swap-mode-grid">
-          <article className="swap-mode-card"><span className="swap-mode-icon">▧</span><h3>Photo Swap</h3><p>Animate a selected still photo with supported source motion.</p><span className="swap-mode-status">IN DEVELOPMENT</span></article>
-          <article className="swap-mode-card"><span className="swap-mode-icon">◉</span><h3>Face Swap</h3><p>Transfer a consented face identity while preserving natural expressions.</p><span className="swap-mode-status">IN DEVELOPMENT</span></article>
-          <article className="swap-mode-card"><span className="swap-mode-icon">▣</span><h3>Body Swap</h3><p>Transfer full-body appearance and proportions with realistic motion.</p><span className="swap-mode-status">IN DEVELOPMENT</span></article>
-          <article className="swap-mode-card"><span className="swap-mode-icon">↗</span><h3>Movement Swap</h3><p>Drive the selected identity with another person's movement.</p><span className="swap-mode-status">IN DEVELOPMENT</span></article>
-          <article className="swap-mode-card swap-mode-card-featured"><span className="swap-mode-icon">✦</span><h3>Full Swap</h3><p>Combine face, body, appearance and movement in one complete swap.</p><span className="swap-mode-status">IN DEVELOPMENT</span></article>
+          <article className="swap-mode-card"><span className="swap-mode-icon">▧</span><h3>Photo Swap</h3><p>Animate a selected still photo with supported source motion.</p><span className="swap-mode-status">{modeQualification("photo")}</span></article>
+          <article className="swap-mode-card"><span className="swap-mode-icon">◉</span><h3>Face Swap</h3><p>Transfer a consented face identity while preserving natural expressions.</p><span className="swap-mode-status">{modeQualification("face")}</span></article>
+          <article className="swap-mode-card"><span className="swap-mode-icon">▣</span><h3>Body Swap</h3><p>Transfer full-body appearance and proportions with realistic motion.</p><span className="swap-mode-status">{modeQualification("body")}</span></article>
+          <article className="swap-mode-card"><span className="swap-mode-icon">↗</span><h3>Movement Swap</h3><p>Drive the selected identity with another person's movement.</p><span className="swap-mode-status">{modeQualification("movement")}</span></article>
+          <article className="swap-mode-card swap-mode-card-featured"><span className="swap-mode-icon">✦</span><h3>Full Swap</h3><p>Combine face, body, appearance and movement in one complete swap.</p><span className="swap-mode-status">{modeQualification("full")}</span></article>
         </div>
         <p className="portal-muted">No mode currently generates a finished swap. This status is controlled by the backend engine qualification checks, not by a visual demo.</p>
         <label className="portal-consent"><input type="checkbox" disabled={PREVIEW_MODE} checked={identityConsent} onChange={e => setIdentityConsent(e.target.checked)} /> I explicitly authorize preparing my selected photograph as my identity for Photo Swap, Face Swap, Body Swap, Movement Swap and Full Swap. I understand this does not start animation or train a model.</label>
