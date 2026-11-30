@@ -27,6 +27,7 @@ type CallHistoryItem = {
   recording_consent_count: number;
 };
 type ActiveCall = { invitationId: string; roomId: string; peerAccountId: string; isCaller: boolean };
+type ProcessingJob = { id: string; source_media_id: string; identity_id: string; mode: "photo" | "face" | "body" | "movement" | "full"; status: "queued" | "processing" | "completed" | "failed" | "cancelled"; progress: number; stage: string; error_code?: string | null; created_at: string; updated_at: string };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");
 
@@ -67,6 +68,13 @@ export default function CustomerPortal() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [engineCapabilities, setEngineCapabilities] = useState<Record<string, unknown> | null>(null);
+  const [processingJobs, setProcessingJobs] = useState<ProcessingJob[]>([]);
+  const [selectedSourceId, setSelectedSourceId] = useState("");
+  const [selectedIdentityId, setSelectedIdentityId] = useState("");
+  const [selectedSwapMode, setSelectedSwapMode] = useState<ProcessingJob["mode"]>("photo");
+  const [processingBusy, setProcessingBusy] = useState(false);
+  const [processingMessage, setProcessingMessage] = useState("");
+  const [processingError, setProcessingError] = useState("");
   const [identityConsent, setIdentityConsent] = useState(false);
   const [callTargetId, setCallTargetId] = useState("");
   const [callInvitations, setCallInvitations] = useState<CallInvitation[]>([]);
@@ -192,6 +200,7 @@ export default function CustomerPortal() {
         setPassword("");
         await refreshMedia(accessToken);
         await refreshIdentities(accessToken);
+        await refreshProcessingJobs(accessToken);
       }
     } catch (err) { fail(err); }
     finally { setBusy(false); }
@@ -220,6 +229,71 @@ export default function CustomerPortal() {
     const result = await api("/identities", {}, accessToken);
     setIdentities(result.items as Identity[]);
   }
+
+  async function refreshProcessingJobs(accessToken = token) {
+    const result = await api("/processing/jobs", {}, accessToken);
+    setProcessingJobs((result.items ?? []) as ProcessingJob[]);
+  }
+
+  async function submitProcessingJob(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedSourceId || !selectedIdentityId) return;
+    setProcessingBusy(true); setProcessingError(""); setProcessingMessage("");
+    try {
+      const result = await api("/processing/jobs", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ media_id: selectedSourceId, identity_id: selectedIdentityId, mode: selectedSwapMode }),
+      }, token);
+      setProcessingMessage(result.message ?? "Processing request accepted.");
+      await refreshProcessingJobs();
+    } catch (err) {
+      setProcessingError(err instanceof Error ? err.message : "Unable to submit processing request.");
+    } finally { setProcessingBusy(false); }
+  }
+
+  async function cancelProcessingJob(jobId: string) {
+    setProcessingBusy(true); setProcessingError(""); setProcessingMessage("");
+    try {
+      const result = await api(`/processing/jobs/${jobId}`, { method: "DELETE" }, token);
+      setProcessingMessage(result.message ?? "Cancellation requested.");
+      await refreshProcessingJobs();
+    } catch (err) {
+      setProcessingError(err instanceof Error ? err.message : "Unable to cancel processing.");
+    } finally { setProcessingBusy(false); }
+  }
+
+  async function downloadProcessingResult(jobId: string) {
+    setProcessingError("");
+    try {
+      const response = await fetch(`${API_BASE}/processing/jobs/${jobId}/result`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail ?? `Result download failed (${response.status})`);
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a");
+      anchor.href = url; anchor.download = `speedy-live-${jobId.slice(0, 8)}.png`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setProcessingMessage("Your private result download has started.");
+    } catch (err) {
+      setProcessingError(err instanceof Error ? err.message : "Unable to download processing result.");
+    }
+  }
+
+  useEffect(() => {
+    if (!token || PREVIEW_MODE) return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const result = await api("/processing/jobs", {}, token);
+        if (active) setProcessingJobs((result.items ?? []) as ProcessingJob[]);
+      } catch { /* preserve last known state during temporary API outages */ }
+    };
+    void poll();
+    const timer = window.setInterval(() => { void poll(); }, 4000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [token]);
 
   useEffect(() => {
     let active = true;
@@ -923,6 +997,36 @@ export default function CustomerPortal() {
         <label className="portal-consent"><input type="checkbox" disabled={PREVIEW_MODE} checked={identityConsent} onChange={e => setIdentityConsent(e.target.checked)} /> I explicitly authorize preparing my selected photograph as my identity for Photo Swap, Face Swap, Body Swap, Movement Swap and Full Swap. I understand this does not start animation or train a model.</label>
         <div className="portal-section-title"><div><p className="portal-eyebrow">REGISTERED IDENTITIES</p><h3>Your prepared photo identities</h3></div><span>{identities.length} identity(s)</span></div>
         {identities.length === 0 ? <p className="portal-muted">No identities prepared yet. Choose a saved photo below after granting consent.</p> : <div className="portal-gallery">{identities.map(identity => <article className="portal-photo" key={identity.identity_id}><div className="portal-photo-info"><strong>Identity {identity.identity_id.slice(0, 8)}</strong><span>{identity.photo_count} photo(s) · {identity.requested_modes.join(", ")} · {identity.engine_status}</span><button className="portal-delete" disabled={PREVIEW_MODE || busy} onClick={() => deleteIdentity(identity.identity_id)}>Delete identity</button></div></article>)}</div>}
+      </section>
+      <section className="portal-card">
+        <p className="portal-eyebrow">PROCESSING STUDIO</p><h2>Submit and track a swap</h2>
+        <p className="portal-muted">Requests use the authenticated API and private processing queue. Submission is enabled only for a mode the backend has qualified.</p>
+        <form className="portal-upload" onSubmit={submitProcessingJob}>
+          <label>Source photo<select value={selectedSourceId} onChange={e => setSelectedSourceId(e.target.value)} required disabled={PREVIEW_MODE || processingBusy}>
+            <option value="">Choose a saved source photo</option>{assets.filter(a => a.consent_active).map(a => <option key={a.id} value={a.id}>{a.original_filename}</option>)}
+          </select></label>
+          <label>Identity<select value={selectedIdentityId} onChange={e => setSelectedIdentityId(e.target.value)} required disabled={PREVIEW_MODE || processingBusy}>
+            <option value="">Choose a prepared identity</option>{identities.map(i => <option key={i.identity_id} value={i.identity_id}>Identity {i.identity_id.slice(0,8)}</option>)}
+          </select></label>
+          <label>Mode<select value={selectedSwapMode} onChange={e => setSelectedSwapMode(e.target.value as ProcessingJob["mode"])} disabled={PREVIEW_MODE || processingBusy}>
+            <option value="photo">Photo</option><option value="face">Face</option><option value="body">Body</option><option value="movement">Movement</option><option value="full">Full</option>
+          </select></label>
+          <button className="portal-primary" disabled={PREVIEW_MODE || processingBusy || !selectedSourceId || !selectedIdentityId || engineCapabilities?.available !== true || engineCapabilities?.qualified !== true || !Array.isArray(engineCapabilities?.supported_modes) || !(engineCapabilities.supported_modes as string[]).includes(selectedSwapMode)}>
+            {processingBusy ? "Please wait…" : "Submit swap request"}
+          </button>
+        </form>
+        {PREVIEW_MODE && <p className="portal-muted">Requests are disabled in public preview.</p>}
+        {processingMessage && <div className="portal-message" role="status">{processingMessage}</div>}
+        {processingError && <div className="portal-error" role="alert">{processingError}</div>}
+        {engineCapabilities?.available !== true && <div className="call-disabled-state"><strong>Engine not yet qualified</strong><span>The API reports no qualified model. Submission stays disabled until real inference passes evaluation.</span></div>}
+        <div className="portal-section-title"><div><p className="portal-eyebrow">PROCESSING HISTORY</p><h3>Your jobs</h3></div><span>{processingJobs.length} job(s) · refreshes every 4 seconds</span></div>
+        {processingJobs.length === 0 ? <p className="portal-muted">No processing requests yet.</p> : processingJobs.map(job => <article className="call-invitation-row" key={job.id}>
+          <div className="call-invitation-info"><strong>{job.mode.toUpperCase()} · {job.status.toUpperCase()}</strong><span>Progress: {Math.max(0,Math.min(100,job.progress))}% · {job.stage}</span><span>Created: {new Date(job.created_at).toLocaleString()}</span>{job.error_code && <span>Reason: {job.error_code}</span>}</div>
+          <div className="call-invitation-actions">
+            {(job.status === "queued" || job.status === "processing") && <button type="button" className="portal-delete" disabled={processingBusy} onClick={() => cancelProcessingJob(job.id)}>Cancel</button>}
+            {job.status === "completed" && <button type="button" className="portal-primary" onClick={() => downloadProcessingResult(job.id)}>Download result</button>}
+          </div>
+        </article>)}
       </section>
       <section className="portal-card"><div className="portal-section-title"><div><p className="portal-eyebrow">YOUR LIBRARY</p><h2>Saved photos</h2></div><span>{assets.length} photo(s)</span></div>
         {assets.length === 0 ? <p className="portal-muted">No photos uploaded yet.</p> : <div className="portal-gallery">{assets.map(asset => <article className="portal-photo" key={asset.id}>{imageUrls[asset.id] ? <img src={imageUrls[asset.id]} alt="Your private upload" /> : <div className="portal-photo-placeholder">Private photo</div>}<div className="portal-photo-info"><strong>{asset.original_filename}</strong><span>{Math.ceil(asset.byte_size / 1024)} KB · {asset.consent_active ? "Consent active" : "Consent withdrawn"}</span><button className="portal-primary" disabled={PREVIEW_MODE || busy || !identityConsent || !asset.consent_active} onClick={() => prepareIdentity(asset)}>Prepare swap identity</button><button className="portal-delete" disabled={PREVIEW_MODE || busy} onClick={() => deletePhoto(asset.id)}>Delete photo</button></div></article>)}</div>}
