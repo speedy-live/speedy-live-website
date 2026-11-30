@@ -31,8 +31,11 @@ type ActiveCall = { invitationId: string; roomId: string; peerAccountId: string;
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");
 
 // Public staging preview: uses a local demo identity only. No customer API or private data is accessed.
-const PREVIEW_MODE = true;
-const CALLING_ENABLED = import.meta.env.VITE_LIVE_CALLING_ENABLED === "true";
+// Preview remains enabled unless the staging build explicitly opts into the authenticated API.
+// This prevents a missing Pages environment variable from exposing customer actions.
+const PREVIEW_MODE = import.meta.env.VITE_PREVIEW_MODE !== "false";
+// Calling stays fail-closed until the API, owned TURN relay and cross-network tests are ready.
+const CALLING_ENABLED = !PREVIEW_MODE && import.meta.env.VITE_LIVE_CALLING_ENABLED === "true";
 
 async function api(path: string, init: RequestInit = {}, token?: string) {
   if (!API_BASE) throw new Error("The staging API address has not been configured yet.");
