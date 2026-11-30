@@ -248,8 +248,15 @@ export default function CustomerPortal() {
   }
 
   async function refreshProcessingJobs(accessToken = token) {
-    const result = await api("/processing/jobs", {}, accessToken);
-    setProcessingJobs((result.items ?? []) as ProcessingJob[]);
+    try {
+      const result = await api("/processing/jobs", {}, accessToken);
+      setProcessingJobs((result.items ?? []) as ProcessingJob[]);
+      setProcessingError("");
+    } catch (err) {
+      // Processing history is an optional dashboard panel; its failure must not
+      // undo a successful customer login or hide the rest of the workspace.
+      setProcessingError(err instanceof Error ? err.message : "Processing history is temporarily unavailable.");
+    }
   }
 
   async function submitProcessingJob(event: FormEvent) {
