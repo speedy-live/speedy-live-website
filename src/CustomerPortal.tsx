@@ -164,10 +164,27 @@ export default function CustomerPortal() {
 
   useEffect(() => {
     let active = true;
-    fetch(`${API_BASE}/engine/capabilities`).then(response => response.ok ? response.json() : null)
-      .then(data => { if (active && data) setEngineCapabilities(data); })
-      .catch(() => { if (active) setEngineCapabilities(null); });
-    return () => { active = false; };
+    let inFlight = false;
+    const refreshCapabilities = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const response = await fetch(`${API_BASE}/engine/capabilities`, {
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) throw new Error(`Capability check failed (${response.status})`);
+        const data = await response.json();
+        if (active && data && typeof data === "object") setEngineCapabilities(data);
+      } catch {
+        if (active) setEngineCapabilities(null);
+      } finally {
+        inFlight = false;
+      }
+    };
+    void refreshCapabilities();
+    const timer = window.setInterval(() => { void refreshCapabilities(); }, 15000);
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
 
   async function submit(event: FormEvent) {
