@@ -15,4 +15,11 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - run: npm run build
+      - name: Build public preview (safe defaults)
+        run: npm run build
+      - name: Build authenticated staging configuration (calling remains disabled)
+        env:
+          VITE_PREVIEW_MODE: "false"
+          VITE_LIVE_CALLING_ENABLED: "false"
+          VITE_API_BASE_URL: https://speedy-live-api-staging-v2.jkhygccjii.workers.dev
+        run: npm run build
