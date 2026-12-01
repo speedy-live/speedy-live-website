@@ -78,3 +78,14 @@
 @keyframes cameraPulse{0%,100%{transform:scale(1);box-shadow:0 0 12px #a9d94320}50%{transform:scale(1.07);box-shadow:0 0 28px #a9d94365}}
 .camera-controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 @media(max-width:520px){.studio-preview-frame{grid-template-columns:1fr}.studio-preview-frame img{max-height:260px}.camera-preview-stage{min-height:210px}}
+
+.portal-upload select{width:100%;min-height:46px;padding:11px 13px;margin:7px 0 16px;border:1px solid #29415e;border-radius:10px;background:#071528;color:#eaf1fb;font:inherit}
+.portal-upload select:focus{outline:2px solid #3985ff;outline-offset:1px}
+.portal-job-list{display:grid;gap:10px;margin-top:14px}
+.portal-job{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px;border:1px solid #213b59;border-radius:12px;background:#08182c}
+.portal-job>div:first-child{display:grid;gap:5px;min-width:0}
+.portal-job strong{font-size:12px;color:#eaf1fb}
+.portal-job span,.portal-job small{font-size:11px;color:#91a5bd;overflow-wrap:anywhere}
+.portal-job-actions{display:flex;gap:8px;flex-wrap:wrap}
+.portal-job-actions button{font-size:11px;padding:9px 12px}
+@media(max-width:560px){.portal-job{align-items:flex-start;flex-direction:column}.portal-job-actions{width:100%}}
