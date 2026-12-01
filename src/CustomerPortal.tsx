@@ -8,8 +8,9 @@ type AuthMode = "login" | "register" | "verify";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");
 
-// Public staging preview: uses a local demo identity only. No customer API or private data is accessed.
-const PREVIEW_MODE = true;
+// Staging customer portal: use the authenticated API and private customer records.
+// The animation modes remain unavailable until the backend qualifies real model weights.
+const PREVIEW_MODE = false;
 
 async function api(path: string, init: RequestInit = {}, token?: string) {
   if (!API_BASE) throw new Error("The staging API address has not been configured yet.");
@@ -27,7 +28,7 @@ export default function CustomerPortal() {
   const [password, setPassword] = useState("");
   const [verificationToken, setVerificationToken] = useState("");
   const [token, setToken] = useState("");
-  const [account, setAccount] = useState<Account | null>(PREVIEW_MODE ? { id: "staging-preview", email: "Preview workspace (sample only)", role: "customer", is_verified: true } : null);
+  const [account, setAccount] = useState<Account | null>(null);
   const [assets, setAssets] = useState<Media[]>([]);
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
