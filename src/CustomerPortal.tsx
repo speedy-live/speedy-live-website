@@ -177,6 +177,68 @@ export default function CustomerPortal() {
     setIdentities(result.items as Identity[]);
   }
 
+  async function refreshJobs(accessToken = token) {
+    const result = await api("/processing/jobs", {}, accessToken);
+    setJobs(result.items as ProcessingJob[]);
+  }
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const result = await api("/processing/jobs", {}, token);
+        if (active) setJobs(result.items as ProcessingJob[]);
+      } catch { /* Keep the last known list during network interruptions. */ }
+    };
+    const timer = window.setInterval(() => { void refresh(); }, 8000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [token]);
+
+  async function submitProcessingJob(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedSource || !selectedIdentity || !selectedMode) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const result = await api("/processing/jobs", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ media_id: selectedSource, identity_id: selectedIdentity, mode: selectedMode }),
+      }, token);
+      await refreshJobs();
+      setMessage(result.message ?? "Your processing request was accepted.");
+    } catch (err) { fail(err); }
+    finally { setBusy(false); }
+  }
+
+  async function cancelProcessingJob(jobId: string) {
+    setBusy(true); setError("");
+    try {
+      await api(`/processing/jobs/${jobId}`, { method: "DELETE" }, token);
+      await refreshJobs();
+      setMessage("Cancellation requested.");
+    } catch (err) { fail(err); }
+    finally { setBusy(false); }
+  }
+
+  async function downloadProcessingResult(job: ProcessingJob) {
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE}/processing/jobs/${job.id}/result`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail ?? `Download failed (${response.status})`);
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `speedy-live-${job.mode}-result.png`;
+      document.body.appendChild(link); link.click(); link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) { fail(err); }
+  }
+
   useEffect(() => {
     let active = true;
     const created: string[] = [];
