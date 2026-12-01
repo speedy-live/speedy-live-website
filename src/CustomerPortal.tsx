@@ -5,6 +5,7 @@ type Account = { id: string; email: string; role: "customer"; is_verified: boole
 type Media = { id: string; original_filename: string; mime_type: string; byte_size: number; created_at: string; consent_active: boolean };
 type Identity = { identity_id: string; created_at: string; photo_count: number; requested_modes: string[]; engine_status: string };
 type AuthMode = "login" | "register" | "verify";
+type ProcessingJob = { id: string; source_media_id: string; identity_id: string; mode: string; status: string; progress: number; stage: string; error_code?: string | null; result_mime_type?: string | null; created_at: string; };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");
 
@@ -31,6 +32,10 @@ export default function CustomerPortal() {
   const [account, setAccount] = useState<Account | null>(null);
   const [assets, setAssets] = useState<Media[]>([]);
   const [identities, setIdentities] = useState<Identity[]>([]);
+  const [jobs, setJobs] = useState<ProcessingJob[]>([]);
+  const [selectedSource, setSelectedSource] = useState("");
+  const [selectedIdentity, setSelectedIdentity] = useState("");
+  const [selectedMode, setSelectedMode] = useState("photo");
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   const [consent, setConsent] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -142,6 +147,7 @@ export default function CustomerPortal() {
         setPassword("");
         await refreshMedia(accessToken);
         await refreshIdentities(accessToken);
+        await refreshJobs(accessToken);
       }
     } catch (err) { fail(err); }
     finally { setBusy(false); }
@@ -277,7 +283,7 @@ export default function CustomerPortal() {
 
   async function logout() {
     try { await api("/auth/logout", { method: "POST" }, token); } catch { /* clear local session regardless */ }
-    setToken(""); setAccount(null); setAssets([]); setIdentities([]); setImageUrls({});
+    setToken(""); setAccount(null); setAssets([]); setIdentities([]); setJobs([]); setImageUrls({});
     setPassword(""); setMessage("You have signed out.");
   }
 
@@ -323,6 +329,18 @@ export default function CustomerPortal() {
         <label className="portal-consent"><input type="checkbox" disabled={PREVIEW_MODE} checked={identityConsent} onChange={e => setIdentityConsent(e.target.checked)} /> I explicitly authorize preparing my selected photograph as my identity for Photo Swap, Face Swap, Body Swap, Movement Swap and Full Swap. I understand this does not start animation or train a model.</label>
         <div className="portal-section-title"><div><p className="portal-eyebrow">REGISTERED IDENTITIES</p><h3>Your prepared photo identities</h3></div><span>{identities.length} identity(s)</span></div>
         {identities.length === 0 ? <p className="portal-muted">No identities prepared yet. Choose a saved photo below after granting consent.</p> : <div className="portal-gallery">{identities.map(identity => <article className="portal-photo" key={identity.identity_id}><div className="portal-photo-info"><strong>Identity {identity.identity_id.slice(0, 8)}</strong><span>{identity.photo_count} photo(s) · {identity.requested_modes.join(", ")} · {identity.engine_status}</span><button className="portal-delete" disabled={PREVIEW_MODE || busy} onClick={() => deleteIdentity(identity.identity_id)}>Delete identity</button></div></article>)}</div>}
+      </section>
+      <section className="portal-card">
+        <p className="portal-eyebrow">PROCESSING WORKSPACE</p><h2>Create and track a swap</h2>
+        <p className="portal-muted">Requests are accepted only when the backend reports a genuinely installed and qualified model for the selected mode. Until then, nothing is queued or charged.</p>
+        <form className="portal-upload" onSubmit={submitProcessingJob}>
+          <label>Source photo<select value={selectedSource} onChange={e => setSelectedSource(e.target.value)} required><option value="">Choose a saved photo</option>{assets.filter(a => a.consent_active).map(a => <option key={a.id} value={a.id}>{a.original_filename}</option>)}</select></label>
+          <label>Identity photo<select value={selectedIdentity} onChange={e => setSelectedIdentity(e.target.value)} required><option value="">Choose a prepared identity</option>{identities.map(i => <option key={i.identity_id} value={i.identity_id}>Identity {i.identity_id.slice(0,8)} ({i.photo_count} photo(s))</option>)}</select></label>
+          <label>Swap mode<select value={selectedMode} onChange={e => setSelectedMode(e.target.value)}>{["photo","face","body","movement","full"].map(m => <option key={m} value={m}>{m[0].toUpperCase()+m.slice(1)}{(engineCapabilities?.supported_modes as string[] | undefined)?.includes(m) ? " · available" : " · not qualified"}</option>)}</select></label>
+          <button className="portal-primary" disabled={busy || !selectedSource || !selectedIdentity || !(engineCapabilities?.supported_modes as string[] | undefined)?.includes(selectedMode)}>{busy ? "Please wait…" : "Start swap processing"}</button>
+        </form>
+        <div className="portal-section-title"><div><p className="portal-eyebrow">RECENT REQUESTS</p><h3>Processing history</h3></div><span>{jobs.length} job(s)</span></div>
+        {jobs.length === 0 ? <p className="portal-muted">No processing requests yet.</p> : <div className="portal-job-list">{jobs.map(job => <article className="portal-job" key={job.id}><div><strong>{job.mode.toUpperCase()} · {job.status.toUpperCase()}</strong><span>{job.stage} · {job.progress}% · {new Date(job.created_at).toLocaleString()}</span>{job.error_code && <small>{job.error_code.replaceAll("_"," ")}</small>}</div><div className="portal-job-actions">{job.status === "completed" && <button className="portal-primary" onClick={() => downloadProcessingResult(job)}>Download result</button>}{["queued","processing"].includes(job.status) && <button className="portal-delete" disabled={busy} onClick={() => cancelProcessingJob(job.id)}>Cancel</button>}</div></article>)}</div>}
       </section>
       <section className="portal-card"><div className="portal-section-title"><div><p className="portal-eyebrow">YOUR LIBRARY</p><h2>Saved photos</h2></div><span>{assets.length} photo(s)</span></div>
         {assets.length === 0 ? <p className="portal-muted">No photos uploaded yet.</p> : <div className="portal-gallery">{assets.map(asset => <article className="portal-photo" key={asset.id}>{imageUrls[asset.id] ? <img src={imageUrls[asset.id]} alt="Your private upload" /> : <div className="portal-photo-placeholder">Private photo</div>}<div className="portal-photo-info"><strong>{asset.original_filename}</strong><span>{Math.ceil(asset.byte_size / 1024)} KB · {asset.consent_active ? "Consent active" : "Consent withdrawn"}</span><button className="portal-primary" disabled={PREVIEW_MODE || busy || !identityConsent || !asset.consent_active} onClick={() => prepareIdentity(asset)}>Prepare swap identity</button><button className="portal-delete" disabled={PREVIEW_MODE || busy} onClick={() => deletePhoto(asset.id)}>Delete photo</button></div></article>)}</div>}
