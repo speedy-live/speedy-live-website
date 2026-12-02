@@ -9,7 +9,7 @@
 
 export const SWAP_ENGINE_CONTRACT_VERSION = "1.0.0";
 
-export type SwapMode = "photo" | "face" | "body" | "full";
+export type SwapMode = "photo" | "face" | "body" | "movement" | "full";
 
 export type IdentityPhoto = {
   mediaId: string;
@@ -91,7 +91,7 @@ export interface PhotorealisticSwapEngine {
   dispose(): Promise<void>;
 }
 
-const MODES = new Set<SwapMode>(["photo", "face", "body", "full"]);
+const MODES = new Set<SwapMode>(["photo", "face", "body", "movement", "full"]);
 const MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export function validateIdentityManifest(
