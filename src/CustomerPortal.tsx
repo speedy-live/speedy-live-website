@@ -286,7 +286,7 @@ export default function CustomerPortal() {
       const wsUrl = `${API_BASE.replace(/^http/, "ws")}${ticket.websocket_path}`;
       const socket = new WebSocket(wsUrl);
       callSocketRef.current = socket;
-      const sendSignal = (type: string, payload: Record<string, unknown>) => {
+      const sendSignal = (type: string, payload: unknown) => {
         if (socket.readyState === WebSocket.OPEN) {
           socket.send(JSON.stringify({ type, to: peerId, payload }));
         }
@@ -303,7 +303,7 @@ export default function CustomerPortal() {
           if (invitation.caller_account_id === account?.id) {
             const offer = await pc.createOffer();
             await pc.setLocalDescription(offer);
-            sendSignal("offer", offer.toJSON());
+            sendSignal("offer", { type: offer.type, sdp: offer.sdp });
           }
         } else if (data.type === "offer") {
           await pc.setRemoteDescription(new RTCSessionDescription(data.payload));
@@ -311,7 +311,7 @@ export default function CustomerPortal() {
           pendingIceRef.current = [];
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
-          sendSignal("answer", answer.toJSON());
+          sendSignal("answer", { type: answer.type, sdp: answer.sdp });
         } else if (data.type === "answer") {
           await pc.setRemoteDescription(new RTCSessionDescription(data.payload));
           for (const candidate of pendingIceRef.current) await pc.addIceCandidate(candidate);
