@@ -54,6 +54,17 @@ export default function CustomerPortal() {
   }
 
   function selectLocalPhoto(selected: File | null) {
+    if (selected) {
+      const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+      if (!allowedTypes.has(selected.type)) {
+        setError("Choose a JPEG, PNG or WebP image.");
+        return;
+      }
+      if (selected.size < 1 || selected.size > 12 * 1024 * 1024) {
+        setError("Choose an image smaller than 12 MB.");
+        return;
+      }
+    }
     setFile(selected);
     setLocalPreviewUrl(current => {
       if (current) URL.revokeObjectURL(current);
@@ -235,7 +246,8 @@ export default function CustomerPortal() {
       link.href = url;
       link.download = `speedy-live-${job.mode}-result.png`;
       document.body.appendChild(link); link.click(); link.remove();
-      URL.revokeObjectURL(url);
+      // Give the browser time to begin consuming the blob before releasing it.
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
     } catch (err) { fail(err); }
   }
 
@@ -275,7 +287,7 @@ export default function CustomerPortal() {
       const input = document.getElementById("customer-photo-file") as HTMLInputElement | null;
       if (input) input.value = "";
       await refreshMedia();
-      setMessage("Your photo has been stored privately in the staging service.");
+      setMessage("Your photo has been stored privately in your account.");
     } catch (err) { fail(err); }
     finally { setBusy(false); }
   }
