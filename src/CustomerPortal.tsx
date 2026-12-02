@@ -10,9 +10,9 @@ type CallInvitation = { id: string; caller_account_id: string; callee_account_id
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");
 
-// Staging customer portal: use the authenticated API and private customer records.
-// The animation modes remain unavailable until the backend qualifies real model weights.
-const PREVIEW_MODE = false;
+// Temporary public customer preview: bypass customer sign-in while the platform is being completed.
+// Preview uses sample-only state; private customer APIs and account actions remain disabled.
+const PREVIEW_MODE = true;
 
 async function api(path: string, init: RequestInit = {}, token?: string) {
   if (!API_BASE) throw new Error("The staging API address has not been configured yet.");
@@ -30,7 +30,7 @@ export default function CustomerPortal() {
   const [password, setPassword] = useState("");
   const [verificationToken, setVerificationToken] = useState("");
   const [token, setToken] = useState("");
-  const [account, setAccount] = useState<Account | null>(null);
+  const [account, setAccount] = useState<Account | null>(PREVIEW_MODE ? { id: "public-preview", email: "Preview mode", role: "customer", is_verified: true } : null);
   const [assets, setAssets] = useState<Media[]>([]);
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [jobs, setJobs] = useState<ProcessingJob[]>([]);
