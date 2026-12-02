@@ -58,6 +58,7 @@ export default function CustomerPortal() {
   const [callInvitations, setCallInvitations] = useState<CallInvitation[]>([]);
   const [callTargetId, setCallTargetId] = useState("");
   const [callStatus, setCallStatus] = useState("No active call.");
+  const [activeCallId, setActiveCallId] = useState("");
 
   function fail(err: unknown) {
     setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -254,11 +255,13 @@ export default function CustomerPortal() {
     if (callLocalVideoRef.current) callLocalVideoRef.current.srcObject = null;
     if (callRemoteVideoRef.current) callRemoteVideoRef.current.srcObject = null;
     pendingIceRef.current = [];
+    setActiveCallId("");
     setCallStatus("Call ended.");
   }
 
   async function joinCall(invitation: CallInvitation) {
     if (!invitation.room_id) return;
+    setActiveCallId(invitation.id);
     stopActiveCall();
     setError("");
     setCallStatus("Requesting camera, microphone and secure call access…");
@@ -338,7 +341,7 @@ export default function CustomerPortal() {
   function hangUpCall() {
     const socket = callSocketRef.current;
     if (socket?.readyState === WebSocket.OPEN) {
-      const active = callInvitations.find(item => item.room_id);
+      const active = callInvitations.find(item => item.id === activeCallId && item.room_id);
       const peerId = active
         ? (active.caller_account_id === account?.id ? active.callee_account_id : active.caller_account_id)
         : "";
@@ -578,7 +581,27 @@ export default function CustomerPortal() {
         {identities.length === 0 ? <p className="portal-muted">No identities prepared yet. Choose a saved photo below after granting consent.</p> : <div className="portal-gallery">{identities.map(identity => <article className="portal-photo" key={identity.identity_id}><div className="portal-photo-info"><strong>Identity {identity.identity_id.slice(0, 8)}</strong><span>{identity.photo_count} photo(s) · {identity.requested_modes.join(", ")} · {identity.engine_status}</span><button className="portal-delete" disabled={PREVIEW_MODE || busy} onClick={() => deleteIdentity(identity.identity_id)}>Delete identity</button></div></article>)}</div>}
       </section>
       <section className="portal-card">
-        <p className="portal-eyebrow">PROCESSING WORKSPACE</p><h2>Create and track a swap</h2>
+        <p className="portal-eyebrow">LIVE VIDEO CALLING</p><h2>Private video calls</h2>
+         <p className="portal-muted">Invite another verified SPEEDY LIVE customer using their account ID. Calls use WebRTC media transport where configured. AI face and body transformation is not connected to calls yet.</p>
+         <form className="portal-upload" onSubmit={sendCallInvitation}>
+           <label>Recipient account ID<input value={callTargetId} onChange={e => setCallTargetId(e.target.value)} placeholder="Paste the customer's account ID" required /></label>
+           <button className="portal-primary" disabled={busy || !callTargetId.trim()}>Send call invitation</button>
+         </form>
+         <div className="portal-message" role="status">{callStatus}</div>
+         <div className="portal-job-list">{callInvitations.map(invitation => <article className="portal-job" key={invitation.id}>
+           <div><strong>{invitation.caller_account_id === account?.id ? "Outgoing invitation" : "Incoming invitation"} · {invitation.status.toUpperCase()}</strong><span>Peer: {invitation.caller_account_id === account?.id ? invitation.callee_account_id : invitation.caller_account_id}</span><small>{new Date(invitation.created_at).toLocaleString()}</small></div>
+           <div className="portal-job-actions">
+             {invitation.status === "pending" && invitation.callee_account_id === account?.id && <><button className="portal-primary" disabled={busy} onClick={() => acceptCallInvitation(invitation.id)}>Accept</button><button className="portal-delete" disabled={busy} onClick={() => rejectCallInvitation(invitation.id)}>Decline</button></>}
+             {invitation.status === "pending" && invitation.caller_account_id === account?.id && <span>Waiting for response</span>}
+             {invitation.room_id && invitation.room_status === "active" && <button className="portal-primary" onClick={() => joinCall(invitation)}>Join call</button>}
+           </div></article>)}
+           {callInvitations.length === 0 && <p className="portal-muted">No call invitations yet.</p>}
+         </div>
+         <div className="camera-preview-stage"><div><span className="portal-eyebrow">YOU</span><video ref={callLocalVideoRef} autoPlay muted playsInline /></div><div><span className="portal-eyebrow">OTHER PARTICIPANT</span><video ref={callRemoteVideoRef} autoPlay playsInline /></div></div>
+         <div className="camera-controls"><button className="portal-delete" type="button" onClick={hangUpCall} disabled={!activeCallId}>End call</button><button className="portal-outline" type="button" onClick={() => void refreshCalls()}>Refresh invitations</button></div>
+       </section>
+       <section className="portal-card">
+         <p className="portal-eyebrow">PROCESSING WORKSPACE</p><h2>Create and track a swap</h2>
         <p className="portal-muted">Requests are accepted only when the backend reports a genuinely installed and qualified model for the selected mode. Until then, nothing is queued or charged.</p>
         <form className="portal-upload" onSubmit={submitProcessingJob}>
           <label>Source photo<select value={selectedSource} onChange={e => setSelectedSource(e.target.value)} required><option value="">Choose a saved photo</option>{assets.filter(a => a.consent_active).map(a => <option key={a.id} value={a.id}>{a.original_filename}</option>)}</select></label>
