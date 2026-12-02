@@ -261,8 +261,8 @@ export default function CustomerPortal() {
 
   async function joinCall(invitation: CallInvitation) {
     if (!invitation.room_id) return;
-    setActiveCallId(invitation.id);
     stopActiveCall();
+    setActiveCallId(invitation.id);
     setError("");
     setCallStatus("Requesting camera, microphone and secure call access…");
     try {
