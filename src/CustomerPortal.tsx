@@ -6,6 +6,7 @@ type Media = { id: string; original_filename: string; mime_type: string; byte_si
 type Identity = { identity_id: string; created_at: string; photo_count: number; requested_modes: string[]; engine_status: string };
 type AuthMode = "login" | "register" | "verify";
 type ProcessingJob = { id: string; source_media_id: string; identity_id: string; mode: string; status: string; progress: number; stage: string; error_code?: string | null; result_mime_type?: string | null; created_at: string; };
+type CallInvitation = { id: string; caller_account_id: string; callee_account_id: string; status: string; created_at: string; expires_at: string; room_id?: string | null; room_status?: string | null; };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "https://speedy-live-api-staging-v2.jkhygccjii.workers.dev").replace(/\/$/, "");
 
@@ -43,11 +44,20 @@ export default function CustomerPortal() {
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState("");
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
+  const callLocalVideoRef = useRef<HTMLVideoElement | null>(null);
+  const callRemoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
+  const callSocketRef = useRef<WebSocket | null>(null);
+  const callStreamRef = useRef<MediaStream | null>(null);
+  const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [engineCapabilities, setEngineCapabilities] = useState<Record<string, unknown> | null>(null);
   const [identityConsent, setIdentityConsent] = useState(false);
+  const [callInvitations, setCallInvitations] = useState<CallInvitation[]>([]);
+  const [callTargetId, setCallTargetId] = useState("");
+  const [callStatus, setCallStatus] = useState("No active call.");
 
   function fail(err: unknown) {
     setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -192,6 +202,169 @@ export default function CustomerPortal() {
     const result = await api("/processing/jobs", {}, accessToken);
     setJobs(result.items as ProcessingJob[]);
   }
+
+  async function refreshCalls(accessToken = token) {
+    const result = await api("/calls/invitations?limit=50", {}, accessToken);
+    setCallInvitations(result.items as CallInvitation[]);
+  }
+
+  async function sendCallInvitation(event: FormEvent) {
+    event.preventDefault();
+    const target = callTargetId.trim();
+    if (!target) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await api("/calls/invitations", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ callee_account_id: target }),
+      }, token);
+      setCallTargetId("");
+      await refreshCalls();
+      setMessage("Call invitation sent. It expires if it is not answered within one minute.");
+    } catch (err) { fail(err); }
+    finally { setBusy(false); }
+  }
+
+  async function acceptCallInvitation(invitationId: string) {
+    setBusy(true); setError("");
+    try {
+      await api(`/calls/invitations/${invitationId}/accept`, { method: "POST" }, token);
+      await refreshCalls();
+      setCallStatus("Invitation accepted. Join the room to connect your camera and microphone.");
+    } catch (err) { fail(err); }
+    finally { setBusy(false); }
+  }
+
+  async function rejectCallInvitation(invitationId: string) {
+    setBusy(true); setError("");
+    try {
+      await api(`/calls/invitations/${invitationId}/reject`, { method: "POST" }, token);
+      await refreshCalls();
+    } catch (err) { fail(err); }
+    finally { setBusy(false); }
+  }
+
+  function stopActiveCall() {
+    try { callSocketRef.current?.close(1000, "Call ended"); } catch { /* already closed */ }
+    callSocketRef.current = null;
+    peerConnectionRef.current?.close();
+    peerConnectionRef.current = null;
+    callStreamRef.current?.getTracks().forEach(track => track.stop());
+    callStreamRef.current = null;
+    if (callLocalVideoRef.current) callLocalVideoRef.current.srcObject = null;
+    if (callRemoteVideoRef.current) callRemoteVideoRef.current.srcObject = null;
+    pendingIceRef.current = [];
+    setCallStatus("Call ended.");
+  }
+
+  async function joinCall(invitation: CallInvitation) {
+    if (!invitation.room_id) return;
+    stopActiveCall();
+    setError("");
+    setCallStatus("Requesting camera, microphone and secure call access…");
+    try {
+      const [ticket, ice] = await Promise.all([
+        api(`/calls/rooms/${invitation.room_id}/ticket`, {}, token),
+        api("/calls/ice-config", {}, token),
+      ]);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      callStreamRef.current = stream;
+      if (callLocalVideoRef.current) callLocalVideoRef.current.srcObject = stream;
+      const pc = new RTCPeerConnection({ iceServers: ice.ice_servers ?? [] });
+      peerConnectionRef.current = pc;
+      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      pc.ontrack = event => {
+        if (callRemoteVideoRef.current) {
+          callRemoteVideoRef.current.srcObject = event.streams[0] ?? new MediaStream([event.track]);
+        }
+      };
+      const peerId = invitation.caller_account_id === account?.id
+        ? invitation.callee_account_id : invitation.caller_account_id;
+      const wsUrl = `${API_BASE.replace(/^http/, "ws")}${ticket.websocket_path}`;
+      const socket = new WebSocket(wsUrl);
+      callSocketRef.current = socket;
+      const sendSignal = (type: string, payload: Record<string, unknown>) => {
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ type, to: peerId, payload }));
+        }
+      };
+      pc.onicecandidate = event => {
+        if (event.candidate) sendSignal("ice", event.candidate.toJSON());
+      };
+      socket.onopen = () => socket.send(JSON.stringify({ type: "auth", ticket: ticket.ticket }));
+      socket.onmessage = async event => {
+        let data: any;
+        try { data = JSON.parse(String(event.data)); } catch { return; }
+        if (data.type === "ready") {
+          setCallStatus("Connected to secure signaling. Waiting for the other participant…");
+          if (invitation.caller_account_id === account?.id) {
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            sendSignal("offer", offer.toJSON());
+          }
+        } else if (data.type === "offer") {
+          await pc.setRemoteDescription(new RTCSessionDescription(data.payload));
+          for (const candidate of pendingIceRef.current) await pc.addIceCandidate(candidate);
+          pendingIceRef.current = [];
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          sendSignal("answer", answer.toJSON());
+        } else if (data.type === "answer") {
+          await pc.setRemoteDescription(new RTCSessionDescription(data.payload));
+          for (const candidate of pendingIceRef.current) await pc.addIceCandidate(candidate);
+          pendingIceRef.current = [];
+          setCallStatus("Call media negotiation completed.");
+        } else if (data.type === "ice") {
+          if (pc.remoteDescription) await pc.addIceCandidate(data.payload);
+          else pendingIceRef.current.push(data.payload as RTCIceCandidateInit);
+        } else if (data.type === "hangup") {
+          stopActiveCall();
+        } else if (data.type === "error") {
+          setCallStatus(`Call signaling error: ${String(data.code ?? "unknown")}`);
+        }
+      };
+      socket.onerror = () => setCallStatus("Call signaling connection failed. Check the network and TURN configuration.");
+      socket.onclose = () => {
+        if (callSocketRef.current === socket) setCallStatus("Call signaling disconnected.");
+      };
+      setCallStatus("Camera and microphone are ready. Connecting to the call room…");
+    } catch (err) {
+      stopActiveCall();
+      fail(err);
+      setCallStatus("Unable to start the call. Check camera permissions and network configuration.");
+    }
+  }
+
+  function hangUpCall() {
+    const socket = callSocketRef.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      const active = callInvitations.find(item => item.room_id);
+      const peerId = active
+        ? (active.caller_account_id === account?.id ? active.callee_account_id : active.caller_account_id)
+        : "";
+      if (peerId) socket.send(JSON.stringify({ type: "hangup", to: peerId, payload: {} }));
+    }
+    stopActiveCall();
+  }
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    const refresh = async () => {
+      try { const result = await api("/calls/invitations?limit=50", {}, token); if (active) setCallInvitations(result.items as CallInvitation[]); }
+      catch { /* retain the last known call list */ }
+    };
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [token]);
+
+  useEffect(() => () => {
+    try { callSocketRef.current?.close(); } catch { /* no-op */ }
+    peerConnectionRef.current?.close();
+    callStreamRef.current?.getTracks().forEach(track => track.stop());
+  }, []);
+
 
   useEffect(() => {
     if (!token) return;
