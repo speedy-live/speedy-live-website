@@ -275,6 +275,28 @@ export default function CustomerPortal() {
       if (callLocalVideoRef.current) callLocalVideoRef.current.srcObject = stream;
       const pc = new RTCPeerConnection({ iceServers: ice.ice_servers ?? [] });
       peerConnectionRef.current = pc;
+      pc.onconnectionstatechange = () => {
+        if (peerConnectionRef.current !== pc) return;
+        if (pc.connectionState === "connected") {
+          setCallStatus("Connected. Live audio/video is flowing between participants.");
+        } else if (pc.connectionState === "connecting") {
+          setCallStatus("Negotiation complete. Establishing the live media connection…");
+        } else if (pc.connectionState === "disconnected") {
+          setCallStatus("Media connection interrupted. Attempting to recover…");
+        } else if (pc.connectionState === "failed") {
+          setCallStatus("Media connection failed. A working TURN relay may be required on this network.");
+        } else if (pc.connectionState === "closed") {
+          setCallStatus("Media connection closed.");
+        }
+      };
+      pc.oniceconnectionstatechange = () => {
+        if (peerConnectionRef.current !== pc) return;
+        if (pc.iceConnectionState === "checking") {
+          setCallStatus("Checking the network path between participants…");
+        } else if (pc.iceConnectionState === "failed") {
+          setCallStatus("Network path failed. Check TURN server configuration and connectivity.");
+        }
+      };
       stream.getTracks().forEach(track => pc.addTrack(track, stream));
       pc.ontrack = event => {
         if (callRemoteVideoRef.current) {
@@ -316,7 +338,7 @@ export default function CustomerPortal() {
           await pc.setRemoteDescription(new RTCSessionDescription(data.payload));
           for (const candidate of pendingIceRef.current) await pc.addIceCandidate(candidate);
           pendingIceRef.current = [];
-          setCallStatus("Call media negotiation completed.");
+          setCallStatus("Media negotiation completed. Establishing the live connection…");
         } else if (data.type === "ice") {
           if (pc.remoteDescription) await pc.addIceCandidate(data.payload);
           else pendingIceRef.current.push(data.payload as RTCIceCandidateInit);
