@@ -1,6 +1,6 @@
 import { useState } from "react";
 import CustomerPortal from "./CustomerPortal";
-import MotionLab from "./MotionLab";
+import { MotionLab } from "./MotionLab";
 import "./app-shell.css";
 
 type View = "customer" | "movement";
