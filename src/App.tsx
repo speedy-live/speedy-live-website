@@ -16,6 +16,11 @@ export default function App() {
         <button className={view === "movement" ? "active" : ""} aria-current={view === "movement" ? "page" : undefined} onClick={() => setView("movement")}>Movement lab</button>
       </div>
     </nav>
-    {view === "customer" ? <CustomerPortal /> : <MotionLab />}
+    <div hidden={view !== "customer"}>
+      <CustomerPortal />
+    </div>
+    <div hidden={view !== "movement"}>
+      <MotionLab />
+    </div>
   </div>;
 }
