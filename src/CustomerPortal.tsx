@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
+import CallDiagnostics from "./CallDiagnostics";
 import "./customer-portal.css";
 
 type Account = { id: string; email: string; role: "customer"; is_verified: boolean };
@@ -602,6 +603,7 @@ export default function CustomerPortal() {
         <div className="portal-section-title"><div><p className="portal-eyebrow">REGISTERED IDENTITIES</p><h3>Your prepared photo identities</h3></div><span>{identities.length} identity(s)</span></div>
         {identities.length === 0 ? <p className="portal-muted">No identities prepared yet. Choose a saved photo below after granting consent.</p> : <div className="portal-gallery">{identities.map(identity => <article className="portal-photo" key={identity.identity_id}><div className="portal-photo-info"><strong>Identity {identity.identity_id.slice(0, 8)}</strong><span>{identity.photo_count} photo(s) · {identity.requested_modes.join(", ")} · {identity.engine_status}</span><button className="portal-delete" disabled={PREVIEW_MODE || busy} onClick={() => deleteIdentity(identity.identity_id)}>Delete identity</button></div></article>)}</div>}
       </section>
+      <CallDiagnostics />
       <section className="portal-card">
         <p className="portal-eyebrow">LIVE VIDEO CALLING</p><h2>Private video calls</h2>
          <p className="portal-muted">Invite another verified SPEEDY LIVE customer using their account ID. Calls use WebRTC media transport where configured. AI face and body transformation is not connected to calls yet.</p>
