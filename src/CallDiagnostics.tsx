@@ -96,7 +96,7 @@ export default function CallDiagnostics() {
       await first.setLocalDescription(offer);
       await second.setRemoteDescription(offer);
       secondReady = true;
-      for (const candidate of secondCandidates.splice(0)) {
+      for (const candidate of firstCandidates.splice(0)) {
         await second.addIceCandidate(candidate);
       }
 
@@ -104,8 +104,8 @@ export default function CallDiagnostics() {
       await second.setLocalDescription(answer);
       await first.setRemoteDescription(answer);
       firstReady = true;
-      for (const candidate of firstCandidates.splice(0)) {
-        await second.addIceCandidate(candidate);
+      for (const candidate of secondCandidates.splice(0)) {
+        await first.addIceCandidate(candidate);
       }
       // Candidates gathered after remote descriptions are installed are exchanged by the handlers above.
       if (firstReady && secondReady) {
