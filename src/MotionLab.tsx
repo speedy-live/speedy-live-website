@@ -145,7 +145,7 @@ function readHeadRotation(matrix: any): HeadRotation {
   };
 }
 
-export function MotionLab() {
+export function MotionLab({ initialImage = null }: { initialImage?: File | null } = {}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
 
@@ -955,7 +955,7 @@ export function MotionLab() {
         </div>
       </section>
 
-      <PhotoStudio />
+      <PhotoStudio initialImage={initialImage} />
 
       <section className="data-section">
         <div className="section-title">
