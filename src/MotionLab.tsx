@@ -449,7 +449,8 @@ export function MotionLab({ initialImage = null }: { initialImage?: File | null 
                 yaw: Number.parseFloat(rotation.yaw),
                 pitch: Number.parseFloat(rotation.pitch),
                 roll: Number.parseFloat(rotation.roll),
-                blendshapes: blendshapeValues
+                blendshapes: blendshapeValues,
+                landmarks: faceResult.faceLandmarks?.[0] ?? []
               },
               body: { detected: foundPose, landmarks },
               hands: { detected: foundHands > 0, count: foundHands },
