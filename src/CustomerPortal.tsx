@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import CallDiagnostics from "./CallDiagnostics";
+import { MotionLab } from "./MotionLab";
 import "./customer-portal.css";
 
 type Account = { id: string; email: string; role: "customer"; is_verified: boolean };
@@ -42,9 +43,6 @@ export default function CustomerPortal() {
   const [consent, setConsent] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState("");
-  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
-  const [cameraError, setCameraError] = useState("");
-  const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
   const callLocalVideoRef = useRef<HTMLVideoElement | null>(null);
   const callRemoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
@@ -85,44 +83,7 @@ export default function CustomerPortal() {
     setError("");
   }
 
-  async function startCamera() {
-    setCameraError("");
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access requires HTTPS and a supported browser.");
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
-      setCameraStream(stream);
-    } catch (err) {
-      setCameraError(err instanceof Error ? err.message : "Camera access failed. Check your browser permission.");
-    }
-  }
 
-  function stopCamera() {
-    cameraStream?.getTracks().forEach(track => track.stop());
-    setCameraStream(null);
-  }
-
-  function captureCameraPhoto() {
-    const video = cameraVideoRef.current;
-    if (!video || !video.videoWidth || !video.videoHeight) {
-      setCameraError("Wait until the camera preview is ready, then capture your photo.");
-      return;
-    }
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const context = canvas.getContext("2d");
-    if (!context) { setCameraError("Unable to capture a photo in this browser."); return; }
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob(blob => {
-      if (!blob) { setCameraError("Camera photo capture failed. Please try again."); return; }
-      selectLocalPhoto(new File([blob], `speedy-live-camera-${Date.now()}.jpg`, { type: "image/jpeg" }));
-      setMessage("Camera photo captured. Review the preview before any upload.");
-    }, "image/jpeg", 0.92);
-  }
-
-  useEffect(() => {
-    if (cameraVideoRef.current && cameraStream) cameraVideoRef.current.srcObject = cameraStream;
-  }, [cameraStream]);
 
   useEffect(() => () => {
     cameraStream?.getTracks().forEach(track => track.stop());
@@ -579,13 +540,7 @@ export default function CustomerPortal() {
           <button className="portal-primary" disabled={PREVIEW_MODE || busy || !file || !consent}>{busy ? "Please wait…" : "Upload photo securely"}</button>
         </form>
       </section>
-      <section className="portal-card camera-studio-card">
-        <p className="portal-eyebrow">LIVE CAMERA STUDIO</p><h2>Live camera preview</h2>
-        <p className="portal-muted">Open your device camera and see the live feed here. This is a camera preview only; AI face transformation is not connected yet.</p>
-        <div className="camera-preview-stage">{cameraStream ? <video ref={cameraVideoRef} autoPlay muted playsInline /> : <div className="camera-empty-state"><span>◉</span><strong>Your camera preview appears here</strong><small>Allow camera permission when your browser asks.</small></div>}</div>
-        {cameraError && <div className="portal-error">{cameraError}</div>}
-        <div className="camera-controls"><button type="button" className="portal-primary" onClick={startCamera} disabled={!!cameraStream}>Start camera</button><button type="button" className="portal-outline" onClick={captureCameraPhoto} disabled={!cameraStream}>Capture photo</button><button type="button" className="portal-outline" onClick={stopCamera} disabled={!cameraStream}>Stop camera</button></div>
-      </section>
+      <MotionLab initialImage={file} />
       <section className="portal-card">
         <p className="portal-eyebrow">YOUR SWAP STUDIO</p>
         <h2>Choose a swapping mode</h2>
