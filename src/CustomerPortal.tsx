@@ -86,10 +86,6 @@ export default function CustomerPortal() {
 
 
   useEffect(() => () => {
-    cameraStream?.getTracks().forEach(track => track.stop());
-  }, [cameraStream]);
-
-  useEffect(() => () => {
     if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
   }, [localPreviewUrl]);
 
