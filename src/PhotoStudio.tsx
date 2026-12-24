@@ -8,6 +8,8 @@ type MotionPose = {
   roll: number;
   bodyX: number;
   bodyY: number;
+  faceX: number;
+  faceY: number;
   active: boolean;
 };
 
@@ -17,6 +19,8 @@ const REST_POSE: MotionPose = {
   roll: 0,
   bodyX: 0,
   bodyY: 0,
+  faceX: 0,
+  faceY: 0,
   active: false
 };
 
@@ -52,6 +56,10 @@ export default function PhotoStudio({ initialImage = null }: { initialImage?: Fi
         (rightShoulder.visibility ?? 1) > 0.35
       );
 
+      const nose = frame.face.landmarks?.[1];
+      const faceOffsetX = frame.face.detected && nose ? clamp((nose.x - 0.5) * 110, -32, 32) : 0;
+      const faceOffsetY = frame.face.detected && nose ? clamp((nose.y - 0.42) * 90, -26, 26) : 0;
+
       setMotion({
         yaw: frame.face.detected ? clamp(frame.face.yaw, -30, 30) : 0,
         pitch: frame.face.detected ? clamp(frame.face.pitch, -25, 25) : 0,
@@ -62,6 +70,8 @@ export default function PhotoStudio({ initialImage = null }: { initialImage?: Fi
         bodyY: hasShoulders
           ? clamp(((leftShoulder.y + rightShoulder.y) / 2 - 0.42) * 24, -12, 12)
           : 0,
+        faceX: faceOffsetX,
+        faceY: faceOffsetY,
         active: frame.face.detected || frame.body.detected
       });
     };
@@ -154,7 +164,7 @@ export default function PhotoStudio({ initialImage = null }: { initialImage?: Fi
     `rotateX(${clamp(-motion.pitch * 0.62, -18, 18)}deg)`,
     `rotateY(${clamp(motion.yaw * 0.68, -20, 20)}deg)`,
     `rotateZ(${clamp(motion.roll * 0.62, -18, 18)}deg)`,
-    `translate3d(${motion.bodyX * 2.8}px, ${motion.bodyY * 2.8}px, 0)`
+    `translate3d(${motion.faceX + motion.bodyX * 2.2}px, ${motion.faceY + motion.bodyY * 2.2}px, 0)`
   ].join(" ");
 
   return (
