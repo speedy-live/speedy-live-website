@@ -150,11 +150,11 @@ export default function PhotoStudio({ initialImage = null }: { initialImage?: Fi
   }
 
   const imageTransform = [
-    "perspective(900px)",
-    `rotateX(${clamp(-motion.pitch * 0.22, -7, 7)}deg)`,
-    `rotateY(${clamp(motion.yaw * 0.24, -8, 8)}deg)`,
-    `rotateZ(${clamp(motion.roll * 0.32, -9, 9)}deg)`,
-    `translate3d(${motion.bodyX}px, ${motion.bodyY}px, 0)`
+    "perspective(700px)",
+    `rotateX(${clamp(-motion.pitch * 0.62, -18, 18)}deg)`,
+    `rotateY(${clamp(motion.yaw * 0.68, -20, 20)}deg)`,
+    `rotateZ(${clamp(motion.roll * 0.62, -18, 18)}deg)`,
+    `translate3d(${motion.bodyX * 2.8}px, ${motion.bodyY * 2.8}px, 0)`
   ].join(" ");
 
   return (
@@ -165,7 +165,7 @@ export default function PhotoStudio({ initialImage = null }: { initialImage?: Fi
           <h2>Choose your human image</h2>
           <p>
             Upload a photograph you own or have permission to use.
-            Start camera tracking in the Movement Lab to drive this experimental preview.
+            Start camera tracking below. Your head direction and shoulder movement will visibly drive this photo preview.
           </p>
         </div>
         <span className="photo-status">
@@ -218,7 +218,7 @@ export default function PhotoStudio({ initialImage = null }: { initialImage?: Fi
         <strong>{motion.active ? "Live movement detected" : "Motion preview"}</strong>
         <p>
           {motion.active
-            ? "Your head direction and upper-body position are driving a lightweight 2.5D photo preview."
+            ? "Camera tracking is connected: your head turns, tilts and shoulder movement now drive the selected photo. This is a 2.5D preview, not yet realistic AI face reconstruction."
             : "This experimental preview moves the photo plane using camera tracking. It is not yet photorealistic face animation, body reconstruction or an AI-generated swap."}
         </p>
       </div>
