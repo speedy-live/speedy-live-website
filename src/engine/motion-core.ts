@@ -26,6 +26,7 @@ export type MotionFrame = {
     pitch: number;
     roll: number;
     blendshapes: Record<string, number>;
+    landmarks: MotionLandmark[];
   };
   body: {
     detected: boolean;
@@ -80,7 +81,15 @@ export function validateMotionFrame(input: RawMotionFrame): MotionFrame {
       yaw: clamp(finite(input.face?.yaw), -180, 180),
       pitch: clamp(finite(input.face?.pitch), -180, 180),
       roll: clamp(finite(input.face?.roll), -180, 180),
-      blendshapes
+      blendshapes,
+      landmarks: Array.isArray(input.face?.landmarks)
+        ? input.face.landmarks.slice(0, 468).map((point) => ({
+            x: clamp(finite(point.x), -2, 2),
+            y: clamp(finite(point.y), -2, 2),
+            z: clamp(finite(point.z ?? 0), -2, 2),
+            visibility: clamp(finite(point.visibility ?? 1), 0, 1)
+          }))
+        : []
     },
     body: { detected: Boolean(input.body?.detected), landmarks },
     hands: {
