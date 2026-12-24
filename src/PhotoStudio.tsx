@@ -23,7 +23,7 @@ const REST_POSE: MotionPose = {
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, Number.isFinite(value) ? value : 0));
 
-export default function PhotoStudio() {
+export default function PhotoStudio({ initialImage = null }: { initialImage?: File | null }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const imageUrlRef = useRef<string | null>(null);
   const lastMotionUpdateRef = useRef(0);
@@ -75,6 +75,27 @@ export default function PhotoStudio() {
       if (imageUrlRef.current) URL.revokeObjectURL(imageUrlRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (imageUrlRef.current) URL.revokeObjectURL(imageUrlRef.current);
+    imageUrlRef.current = null;
+    if (!initialImage) {
+      setImageUrl(null);
+      setImageName("");
+      return;
+    }
+    const nextUrl = URL.createObjectURL(initialImage);
+    imageUrlRef.current = nextUrl;
+    setImageUrl(nextUrl);
+    setImageName(initialImage.name);
+    setError("");
+    return () => {
+      if (imageUrlRef.current === nextUrl) {
+        URL.revokeObjectURL(nextUrl);
+        imageUrlRef.current = null;
+      }
+    };
+  }, [initialImage]);
 
   function chooseImage() {
     setError("");
